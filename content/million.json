@@ -1,0 +1,13 @@
+{
+  "questionsPerRound": 5,
+  "prizes": [
+    100000,
+    200000,
+    200000,
+    250000,
+    250000
+  ],
+  "pauseSeconds": 4,
+  "countdownSeconds": 3,
+  "abandonSeconds": 60
+}

@@ -74,7 +74,8 @@ export function useStation(code: string, role: StationRole): Station & { send: S
           snapshot.refreshInMs ?? Infinity,
           snapshot.match?.phase === "closed" ? snapshot.match.nextInMs : Infinity,
           snapshot.match?.phase === "countdown" ? snapshot.match.startsInMs : Infinity,
-          snapshot.budgetRound?.phase === "countdown" ? snapshot.budgetRound.startsInMs : Infinity,
+          snapshot.millionRound?.phase === "countdown" ? snapshot.millionRound.startsInMs : Infinity,
+          snapshot.millionRound?.phase === "closed" ? snapshot.millionRound.nextInMs : Infinity,
           snapshot.stopNotice?.remainingMs ?? Infinity,
         );
         if (Number.isFinite(nextRefresh)) refreshTimer = setTimeout(refresh, nextRefresh);

@@ -23,7 +23,7 @@ export function CodeForm() {
   return (
     <form onSubmit={open}>
       <label className="field">
-        Join code
+        رمز الانضمام
         <input
           name="code"
           required
@@ -33,7 +33,7 @@ export function CodeForm() {
           className="code-input"
         />
       </label>
-      <button type="submit">Continue</button>
+      <button type="submit">متابعة</button>
     </form>
   );
 }
@@ -65,15 +65,15 @@ export function JoinForm({ code: rawCode }: { code: string }) {
 
   return (
     <form onSubmit={join}>
-      <h1>Join the game</h1>
+      <h1>انضم إلى التحدي</h1>
       <label className="field">
-        Your name
+        اسمك
         {/* The pattern refuses a name made of spaces only. */}
         <input name="name" required pattern=".*\S.*" maxLength={maxNameLength} autoComplete="given-name" />
       </label>
       {error && <p role="alert">{error}</p>}
       <button type="submit" disabled={joining}>
-        Join
+        انضمام
       </button>
     </form>
   );

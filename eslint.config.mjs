@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Playwright regenerates these directories during a test run.
+    "test-results/",
+    "playwright-report/",
   ]),
 ]);
 

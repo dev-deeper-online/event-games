@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NewSession } from "@/components/new-session";
+import { EventBrand } from "@/components/event-brand";
 
-export const metadata: Metadata = { title: "New session - Event games" };
+export const metadata: Metadata = { title: "جلسة جديدة - ألعاب الفعالية" };
 
 export default function New() {
   return (
     <main>
-      <h1>Start a session</h1>
+      <EventBrand />
+      <h1>ابدأ جلسة</h1>
       <NewSession />
-      <Link href="/">Join with a code</Link>
+      <Link href="/">الانضمام برمز</Link>
     </main>
   );
 }

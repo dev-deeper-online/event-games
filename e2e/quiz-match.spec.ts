@@ -1,14 +1,14 @@
 import type { Page } from "@playwright/test";
-import content from "../content/quiz.json";
 import { db } from "../src/lib/db";
+import { quizContent as content } from "../src/lib/quiz";
 import { bearer, createSession, createSessionByApi, expect, join, joinByApi, readyButton, readyByApi, test } from "./station";
 
-const choice = (page: Page, name: string) => page.getByRole("group", { name: "Choices" }).getByRole("button", { name, exact: true });
-const scores = (page: Page) => page.getByRole("list", { name: "Scores" }).getByRole("listitem");
+const choice = (page: Page, name: string) => page.getByRole("group", { name: "الخيارات" }).getByRole("button", { name, exact: true });
+const scores = (page: Page) => page.getByRole("list", { name: "النتائج" }).getByRole("listitem");
 
 /** The question the page is showing, with its answers looked up in the content file. */
 async function shownQuestion(page: Page, number: number) {
-  await expect(page.getByText(`Question ${number} of ${content.questionsPerMatch}`)).toBeVisible();
+  await expect(page.getByText(`السؤال ${number} من ${content.questionsPerMatch}`)).toBeVisible();
   const prompt = await page.getByRole("heading", { level: 2 }).innerText();
   const question = content.questions.find((candidate) => candidate.prompt === prompt)!;
   return {
@@ -28,7 +28,7 @@ async function seatPlayers(newDevice: () => Promise<Page>, code: string, names: 
   return { player1, player2 };
 }
 
-const answers = (page: Page) => page.getByRole("list", { name: "Answers" }).getByRole("listitem");
+const answers = (page: Page) => page.getByRole("list", { name: "الإجابات" }).getByRole("listitem");
 
 test("two players race through a whole match", async ({ newDevice }, testInfo) => {
   const display = await newDevice();
@@ -37,13 +37,13 @@ test("two players race through a whole match", async ({ newDevice }, testInfo) =
 
   const idleDisplay = await newDevice();
   await createSession(idleDisplay, "quiz");
-  const idleLeaderboard = idleDisplay.getByRole("table", { name: "Event leaderboard" });
-  await expect(idleDisplay.getByRole("heading", { name: "Event leaderboard" })).toBeVisible();
-  await expect(idleDisplay.getByRole("img", { name: "QR code to join" })).toBeVisible();
+  const idleLeaderboard = idleDisplay.getByRole("table", { name: "ترتيب المشاركين" });
+  await expect(idleDisplay.getByRole("heading", { name: "ترتيب المشاركين" })).toBeVisible();
+  await expect(idleDisplay.getByRole("img", { name: "رمز QR للانضمام" })).toBeVisible();
 
   // The countdown waits for every slot to be Ready.
   await readyButton(player1).click();
-  await expect(player1.getByText("Waiting for the other player.")).toBeVisible();
+  await expect(player1.getByText("بانتظار اللاعب الآخر.")).toBeVisible();
   await expect(display.getByTestId("countdown")).toHaveCount(0);
   await readyButton(player2).click();
   for (const page of [display, player1, player2]) {
@@ -54,23 +54,23 @@ test("two players race through a whole match", async ({ newDevice }, testInfo) =
   await expect(player1.getByTestId("countdown")).toBeVisible();
 
   let question = await shownQuestion(display, 1);
-  const displayChoices = display.getByRole("list", { name: "Choices" }).getByRole("listitem");
+  const displayChoices = display.getByRole("list", { name: "الخيارات" }).getByRole("listitem");
   for (const text of [question.right, question.wrong]) {
-    await expect(display.getByRole("list", { name: "Choices" }).getByText(text, { exact: true })).toBeVisible();
+    await expect(display.getByRole("list", { name: "الخيارات" }).getByText(text, { exact: true })).toBeVisible();
     await expect(choice(player1, text)).toBeEnabled();
     await expect(choice(player2, text)).toBeEnabled();
   }
   // The display only reads the choices; it can stop the match.
-  await expect(display.getByRole("group", { name: "Choices" })).toHaveCount(0);
-  await expect(display.getByRole("button")).toHaveText("Stop match");
+  await expect(display.getByRole("group", { name: "الخيارات" })).toHaveCount(0);
+  await expect(display.getByRole("button")).toHaveText("إيقاف المباراة");
 
   // A wrong tap locks out only the player who made it.
   await choice(player1, question.wrong).click();
-  await expect(player1.getByText("Wrong answer. Wait for the next question.")).toBeVisible();
+  await expect(player1.getByText("إجابة غير صحيحة. انتظر السؤال التالي.")).toBeVisible();
   await expect(choice(player1, question.right)).toBeDisabled();
   await expect(displayChoices).toHaveText(question.choices);
   // The display and the opponent hear about it, without the choice.
-  for (const page of [display, player2]) await expect(answers(page)).toHaveText(["Amira answered wrong"]);
+  for (const page of [display, player2]) await expect(answers(page)).toHaveText(["Amira أجاب إجابة خاطئة"]);
 
   // A reload mid-question recovers the question and who may answer it.
   await player1.reload();
@@ -82,7 +82,7 @@ test("two players race through a whole match", async ({ newDevice }, testInfo) =
   }
 
   await choice(player2, question.right).click();
-  await expect(answers(display)).toHaveText(["Amira answered wrong", /^Bilal takes \d+ points$/]);
+  await expect(answers(display)).toHaveText(["Amira أجاب إجابة خاطئة", /^Bilal يحصل على \d+ نقطة$/]);
   await expect(choice(player2, question.right)).toBeDisabled();
 
   // The rest of the match advances by itself.
@@ -94,12 +94,12 @@ test("two players race through a whole match", async ({ newDevice }, testInfo) =
     if (number === 2 && number < content.questionsPerMatch) {
       const scoresBefore = await scores(display).allTextContents();
       await choice(player1, question.wrong).click();
-      await expect(player1.getByText("Wrong answer. Wait for the next question.")).toBeVisible();
+      await expect(player1.getByText("إجابة غير صحيحة. انتظر السؤال التالي.")).toBeVisible();
       await player2.reload();
       await expect(player2.getByRole("heading", { level: 2 })).toHaveText(question.prompt);
       await choice(player2, question.wrong).click();
-      await expect(display.getByText("No points this time")).toBeVisible();
-      await expect(answers(display)).toHaveText(["Amira answered wrong", "Bilal answered wrong"]);
+      await expect(display.getByText("لا نقاط هذه المرة")).toBeVisible();
+      await expect(answers(display)).toHaveText(["Amira أجاب إجابة خاطئة", "Bilal أجاب إجابة خاطئة"]);
       await expect(displayChoices).toHaveText(question.choices);
       await expect(scores(display)).toHaveText(scoresBefore);
       continue;
@@ -107,7 +107,7 @@ test("two players race through a whole match", async ({ newDevice }, testInfo) =
     if (number === 3) {
       // A display that was away catches up on the question in progress.
       await display.context().setOffline(true);
-      await expect(display.getByText("Reconnecting…")).toBeVisible();
+      await expect(display.getByText("إعادة الاتصال…")).toBeVisible();
       await display.context().setOffline(false);
       await shownQuestion(display, number);
       await expect(scores(display).filter({ hasText: "Bilal" })).not.toContainText(/Bilal\s*0$/);
@@ -124,11 +124,11 @@ test("two players race through a whole match", async ({ newDevice }, testInfo) =
   expect(new Set(prompts).size).toBe(content.questionsPerMatch);
 
   for (const page of [display, player1, player2]) {
-    await expect(page.getByRole("heading", { name: "Match over" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "انتهت المباراة" })).toBeVisible();
     await expect(scores(page).filter({ hasText: "Amira" })).toContainText(/Amira\s*[1-9]/);
     await expect(scores(page).filter({ hasText: "Bilal" })).toContainText(/Bilal\s*[1-9]/);
   }
-  const finalLeaderboard = display.getByRole("table", { name: "Event leaderboard" });
+  const finalLeaderboard = display.getByRole("table", { name: "ترتيب المشاركين" });
   await expect(finalLeaderboard).toBeVisible();
   await expect(idleLeaderboard.getByRole("row")).toHaveText(await finalLeaderboard.getByRole("row").allTextContents());
   for (const [name, page] of Object.entries({ display, player1 })) {
@@ -136,8 +136,8 @@ test("two players race through a whole match", async ({ newDevice }, testInfo) =
   }
 
   // The slots are free again: the display still offers the QR code, and two new guests can play.
-  await expect(display.getByRole("img", { name: "QR code to join" })).toBeVisible();
-  await expect(player1.getByRole("button", { name: "Play again" })).toBeVisible();
+  await expect(display.getByRole("img", { name: "رمز QR للانضمام" })).toBeVisible();
+  await expect(player1.getByRole("button", { name: "العب مرة أخرى" })).toBeVisible();
   const next = await seatPlayers(newDevice, code, ["Chidi", "Dana"]);
   await readyButton(next.player1).click();
   await readyButton(next.player2).click();
@@ -146,8 +146,8 @@ test("two players race through a whole match", async ({ newDevice }, testInfo) =
 
   // The old phones keep their own finished match and know nothing of the new one.
   for (const page of [player1, player2]) {
-    await expect(page.getByRole("heading", { name: "Match over" })).toBeVisible();
-    await expect(page.getByRole("group", { name: "Choices" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "انتهت المباراة" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "الخيارات" })).toHaveCount(0);
   }
   await expect(scores(player1).filter({ hasText: "Amira" })).toContainText(/Amira\s*[1-9]/);
   await expect(scores(next.player1).filter({ hasText: "Chidi" })).toContainText(/Chidi\s*0/);
@@ -186,22 +186,22 @@ test("the display stops the match on every device, nothing reaches the leaderboa
   await shownQuestion(player1, 1);
   await shownQuestion(player2, 1);
 
-  await display.getByRole("button", { name: "Stop match" }).click();
+  await display.getByRole("button", { name: "إيقاف المباراة" }).click();
 
-  await expect(display.getByRole("heading", { name: "Match stopped" })).toBeVisible();
-  await expect(display.getByText("The match was stopped.")).toBeVisible();
-  await expect(player1.getByRole("group", { name: "Choices" })).toHaveCount(0);
-  await expect(player2.getByRole("group", { name: "Choices" })).toHaveCount(0);
-  await expect(display.getByRole("heading", { name: "Display" })).toBeVisible();
+  await expect(display.getByRole("heading", { name: "انتهت الجولة" })).toBeVisible();
+  await expect(display.getByText("أوقف المشرف الجولة.")).toBeVisible();
+  await expect(player1.getByRole("group", { name: "الخيارات" })).toHaveCount(0);
+  await expect(player2.getByRole("group", { name: "الخيارات" })).toHaveCount(0);
+  await expect(display.getByRole("heading", { name: "الشاشة" })).toBeVisible();
   const { rows: [{ count }] } = await db.query<{ count: number }>(
     "select count(*)::int from matches m join sessions s on s.id = m.session_id where s.code = $1",
     [code],
   );
   expect(count).toBe(0);
-  await expect(idleDisplay.getByRole("table", { name: "Event leaderboard" })).not.toContainText("Stopper");
+  await expect(idleDisplay.getByRole("table", { name: "ترتيب المشاركين" })).not.toContainText("Stopper");
 
   // The stopped players are guests; a new one can join the free slot.
-  await expect(player1.getByRole("button", { name: "Play again" })).toBeVisible();
+  await expect(player1.getByRole("button", { name: "العب مرة أخرى" })).toBeVisible();
   expect((await joinByApi(request, code, "Chidi")).status).toBe(201);
 });
 
@@ -246,7 +246,7 @@ test("the match screens fit phones, tablets and the display", async ({ newDevice
   }
 
   await choice(player1, right).click();
-  await expect(display.getByText(/takes \d+ points$/)).toBeVisible();
+  await expect(display.getByText(/يحصل على \d+ نقطة$/)).toBeVisible();
   await expectFits(display, "display closed", "display");
   expect(await display.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
   await expectFits(player1, "player closed", "small phone");

@@ -10,19 +10,19 @@ export function JoinPanel({ code }: { code: string }) {
   useEffect(() => {
     // Built from the address the display was opened at, so a venue display points guests at the public site.
     const url = `${location.origin}/join/${code}`;
-    QRCode.toString(url, { type: "svg", margin: 2 }).then((svg) => setQr({ url, svg }), console.error);
+    QRCode.toString(url, { type: "svg", margin: 4 }).then((svg) => setQr({ url, svg }), console.error);
   }, [code]);
 
   return (
-    <section className="join-panel" aria-label="Join">
-      <p className="eyebrow">Scan to play</p>
+    <section className="join-panel" aria-label="الانضمام">
+      <p className="eyebrow">امسح الرمز للعب</p>
       {qr && (
         // The markup comes from our own encoder, never from user input.
-        <div className="qr" role="img" aria-label="QR code to join" data-url={qr.url} dangerouslySetInnerHTML={{ __html: qr.svg }} />
+        <div className="qr" role="img" aria-label="رمز QR للانضمام" data-url={qr.url} dangerouslySetInnerHTML={{ __html: qr.svg }} />
       )}
-      {qr && <a href={qr.url} data-testid="join-url">{qr.url}</a>}
+      {qr && <a href={qr.url} data-testid="join-url">رابط الانضمام</a>}
       <p className="code">
-        <span className="eyebrow">Join code</span>
+        <span className="eyebrow">رمز الانضمام</span>
         <strong data-testid="join-code">{code}</strong>
       </p>
     </section>

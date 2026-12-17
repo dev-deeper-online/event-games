@@ -1,5 +1,7 @@
-import type { BudgetRound } from "../budget-state";
+import type { MillionRound } from "./million";
 import type { GameType, PlayerRole, Role } from "./roles";
+
+export type { MillionQuestion, MillionRound } from "./million";
 
 export type LeaderboardEntry = { id: string; name: string; score: number; rank: number };
 
@@ -8,7 +10,7 @@ export type Snapshot = {
   code: string;
   gameType: GameType;
   role: Role;
-  budgetRound: BudgetRound | null;
+  millionRound: MillionRound | null;
   seats: { role: Role; deviceIds: string[]; name: string | null; ready: boolean }[];
   /** This device's own registration. A guest uses the name to play again. */
   me: { name: string | null; ready: boolean };

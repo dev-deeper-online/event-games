@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { PoolClient } from "pg";
 import { presentDeviceIds } from "./ably";
-import { abandonMs as budgetAbandonMs, budgetRoundFor, countdownMs as budgetCountdownMs, startBudgetRound } from "./budget";
+import { abandonMs as millionAbandonMs, millionFor, millionRefreshInMs, startMillionRound } from "./million";
 import { db, isUniqueViolation, lockSession, transaction } from "./db";
 import { isPlayer, isQuizDisplay, playerSlots, type GameType, type PlayerRole, type Role } from "./protocol/roles";
 import type { Snapshot } from "./protocol/snapshot";
@@ -78,7 +78,7 @@ export async function joinSession(code: string, name: string, token: string, now
 
       const taken = new Set(seats.map((seat) => seat.role));
       const slot = playerSlots[session.game_type].find((candidate) => !taken.has(candidate))
-        ?? await reclaimAbandoned(client, code, seats, session.game_type === "quiz" ? quizAbandonMs() : budgetAbandonMs(), now);
+        ?? await reclaimAbandoned(client, code, seats, session.game_type === "quiz" ? quizAbandonMs() : millionAbandonMs(), now);
       if (!slot) return full;
 
       const seatedAt = new Date(now);
@@ -123,9 +123,9 @@ export async function markReady({ sessionId, deviceId, gameType }: Device, now: 
 
       const players = playerSlots[gameType].map((slot) => seats.find((seat) => seat.role === slot));
       if (!players.every((player) => player?.ready_at)) return null;
-      if (gameType === "budget") {
+      if (gameType === "million") {
         const [player] = players;
-        await startBudgetRound(client, sessionId, player!.id, player!.name!, new Date(now + budgetCountdownMs()));
+        await startMillionRound(client, sessionId, player!.id, player!.name!, now);
       } else {
         const [player1, player2] = players.map((player) => ({ id: player!.id, name: player!.name! }));
         await startMatchWith(client, sessionId, { player1, player2 }, now);
@@ -166,26 +166,25 @@ export async function snapshotFor(
   { sessionId, deviceId, role, code, gameType }: Device,
   now = Date.now(),
 ): Promise<Snapshot> {
-  const [devices, { match, stopNotice }, budgetRound] = await Promise.all([
+  const [devices, { match, stopNotice }, millionRound] = await Promise.all([
     devicesOf(sessionId),
     gameType === "quiz" ? quizFor(sessionId, role, deviceId, now) : { match: null, stopNotice: null },
-    gameType === "budget"
-      ? budgetRoundFor(sessionId, role === "display" ? null : deviceId, isPlayer(role), now)
-      : null,
+    gameType === "million" ? millionFor(sessionId, role, deviceId, now) : null,
   ]);
   const showLeaderboard = match?.phase === "complete" || (!match && isQuizDisplay({ gameType, role }));
   const leaderboard = showLeaderboard ? await eventLeaderboard() : undefined;
   const seats: Role[] = ["display", ...playerSlots[gameType]];
   const me = devices.find((device) => device.id === deviceId);
+  const running: (typeof match | typeof millionRound) | null = gameType === "quiz" ? match : millionRound;
   return {
     code,
     gameType,
     role,
     match,
     stopNotice,
-    refreshInMs: match && match.phase !== "complete" ? matchRefreshInMs() : null,
+    refreshInMs: running && running.phase !== "complete" ? (gameType === "million" ? millionRefreshInMs() : matchRefreshInMs()) : null,
     leaderboard,
-    budgetRound,
+    millionRound,
     me: { name: me?.name ?? null, ready: !!me?.ready_at },
     seats: seats.map((seat) => {
       const holders = devices.filter((device) => device.role === seat);

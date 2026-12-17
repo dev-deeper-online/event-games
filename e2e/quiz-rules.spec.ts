@@ -1,10 +1,9 @@
 // Drives the server's submission interface with a controlled clock, against the real database.
 import { expect, test } from "@playwright/test";
-import content from "../content/quiz.json";
 import { db } from "../src/lib/db";
 import type { PlayerRole } from "../src/lib/protocol/roles";
 import type { ShownMatch } from "../src/lib/protocol/snapshot";
-import { checkContent, countdownMs, stopMatch, submitAnswer, type Submission } from "../src/lib/quiz";
+import { checkContent, countdownMs, quizContent as content, stopMatch, submitAnswer, type Submission } from "../src/lib/quiz";
 import {
   authenticate, createSession, joinSession, liveSnapshotFor, markReady, snapshotFor, type Device,
 } from "../src/lib/sessions";
@@ -21,8 +20,8 @@ const names = { player1: "Amira", player2: "Bilal" };
 
 type Seated = Device & { token: string };
 
-async function station(gameType: "quiz" | "budget" = "quiz") {
-  const { code, token } = await createSession(gameType);
+async function station() {
+  const { code, token } = await createSession("quiz");
   const device = async (deviceToken: string) =>
     ({ ...(await authenticate(new Request("http://test", { headers: { authorization: `Bearer ${deviceToken}` } }))), token: deviceToken }) as Seated;
   /** A guest scans the code and takes the next free slot. */
@@ -407,17 +406,6 @@ test("simultaneous Ready taps start exactly one match", async () => {
   );
   expect(count).toBe(1);
   expect((await snapshotFor(display, start)).match).toMatchObject({ phase: "countdown" });
-});
-
-test("a budget station starts its round on one Ready", async () => {
-  const { seat, display } = await station("budget");
-  const player = await seat("Amira");
-  expect((await snapshotFor(display, start)).budgetRound).toBeNull();
-
-  expect(await markReady(player, start)).toBeNull();
-
-  expect((await snapshotFor(display, start)).budgetRound).toMatchObject({ phase: "countdown", startsInMs: countdown, playerName: "Amira" });
-  expect((await snapshotFor(display, start + countdown)).budgetRound).toMatchObject({ phase: "editing" });
 });
 
 test("content mistakes are reported", () => {

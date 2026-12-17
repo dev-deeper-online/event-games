@@ -3,8 +3,8 @@ import { bearer, createSession, createSessionByApi, expect, join, joinByApi, sea
 test("two sessions running at once keep their own state", async ({ newDevice }) => {
   const quizDisplay = await newDevice();
   const quiz = await createSession(quizDisplay, "quiz");
-  const budgetDisplay = await newDevice();
-  const budget = await createSession(budgetDisplay, "budget");
+  const millionDisplay = await newDevice();
+  const million = await createSession(millionDisplay, "million");
 
   // Ably protocol actions 14 and 15 carry presence and channel messages; the rest is housekeeping.
   const updates: string[] = [];
@@ -14,17 +14,17 @@ test("two sessions running at once keep their own state", async ({ newDevice }) 
     }),
   );
   await quizDisplay.reload();
-  await expect(seatStatus(quizDisplay, "Display")).toHaveText("Connected");
+  await expect(seatStatus(quizDisplay, "الشاشة")).toHaveText("متصل");
   const before = updates.length;
 
-  await join(await newDevice(), budget, "Amira");
-  await expect(seatStatus(budgetDisplay, "Player 1")).toHaveText("Connected");
+  await join(await newDevice(), million, "Amira");
+  await expect(seatStatus(millionDisplay, "اللاعب الأول")).toHaveText("متصل");
   expect(updates.slice(before)).toEqual([]);
 
   // A change in the quiz session proves its display was listening, so the silence above means something.
   await join(await newDevice(), quiz, "Bilal");
-  await expect(seatStatus(quizDisplay, "Player 1")).toHaveText("Connected");
-  await expect(seatStatus(quizDisplay, "Player 2")).toHaveText("Waiting to join");
+  await expect(seatStatus(quizDisplay, "اللاعب الأول")).toHaveText("متصل");
+  await expect(seatStatus(quizDisplay, "اللاعب الثاني")).toHaveText("بانتظار الانضمام");
   expect(updates.length).toBeGreaterThan(before);
 });
 
