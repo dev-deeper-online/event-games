@@ -49,13 +49,14 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
     <p>{stopNotice.reason === "display" ? "أوقف المشرف الجولة." : "انقطع اتصال أحد اللاعبين."}</p></section>;
 
   if (display && !running && !showingFinalResult) return <>
-    {header}
-    <div className="idle">
+    <EventBrand />
+    <div className="idle quiz-standings">
       <div className="idle-aside">
         <JoinPanel code={snapshot.code} />
         <StartMatch readyCount={snapshot.seats.filter(({ role, ready }) => isPlayer(role) && ready).length} send={send} />
       </div>
       <Leaderboard entries={leaderboard ?? []} gameType={gameType} />
+      <GameArtwork gameType={gameType} display />
     </div>
   </>;
 
