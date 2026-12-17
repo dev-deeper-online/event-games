@@ -26,29 +26,43 @@ export function MillionView({ round, role, send }: { round: MillionRound; role: 
     </section>
   );
 
+  const balance = player && (
+    <div className="score-total"><span>رصيدك</span><strong>{showMoney(round.total)}</strong></div>
+  );
+  if (player && round.phase === "closed") return (
+    <>
+      {balance}
+      <section className="million-panel match million-result-panel" data-correct={round.result.correct}>
+        <RoundResult result={round.result} continuing />
+      </section>
+    </>
+  );
+
   const { question } = round;
   return (
-    <section className="million-panel match">
-      {player && <div className="score-total"><span>رصيدك</span><strong>{showMoney(round.total)}</strong></div>}
-      <div className="prize-grid" aria-label="درجات الجائزة">
-        {round.prizes.map((prize, index) => (
-          <div className="prize-step" key={index} aria-current={question.number === index + 1 ? "step" : undefined}>
-            <span>{index + 1}</span><br />{showMoney(prize)}
-          </div>
-        ))}
-      </div>
-      <p className="eyebrow">السؤال <bdi className="numeric">{question.number}</bdi> من <bdi className="numeric">{round.questionCount}</bdi></p>
-      <h2>{question.prompt}</h2>
-      {player && round.phase === "open" ? (
-        <AnswerChoices key={`${round.id}-${question.number}`} round={round} send={send} />
-      ) : (
-        <ol className="choices" aria-label="الخيارات">
-          {question.choices.map((choice, index) => <li key={index}><bdi dir="auto">{choice}</bdi></li>)}
-        </ol>
-      )}
-      {round.phase === "open" && player && !round.canAnswer && <p className="hint" role="status">تم تسجيل إجابتك، ننتظر النتيجة…</p>}
-      {round.phase === "closed" && <RoundResult result={round.result} continuing />}
-    </section>
+    <>
+      {balance}
+      <section className="million-panel match">
+        <div className="prize-grid" aria-label="درجات الجائزة">
+          {round.prizes.map((prize, index) => (
+            <div className="prize-step" key={index} aria-current={question.number === index + 1 ? "step" : undefined}>
+              <span>{index + 1}</span><br />{showMoney(prize)}
+            </div>
+          ))}
+        </div>
+        <p className="eyebrow">السؤال <bdi className="numeric">{question.number}</bdi> من <bdi className="numeric">{round.questionCount}</bdi></p>
+        <h2>{question.prompt}</h2>
+        {player && round.phase === "open" ? (
+          <AnswerChoices key={`${round.id}-${question.number}`} round={round} send={send} />
+        ) : (
+          <ol className="choices" aria-label="الخيارات">
+            {question.choices.map((choice, index) => <li key={index}><bdi dir="auto">{choice}</bdi></li>)}
+          </ol>
+        )}
+        {round.phase === "open" && player && !round.canAnswer && <p className="hint" role="status">تم تسجيل إجابتك، ننتظر النتيجة…</p>}
+        {round.phase === "closed" && <RoundResult result={round.result} continuing />}
+      </section>
+    </>
   );
 }
 

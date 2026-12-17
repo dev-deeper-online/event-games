@@ -47,9 +47,10 @@ test("Million Challenge uses its own artwork, feedback, and live leaderboard", a
     return (await image.boundingBox())!;
   }));
   expect(branding[2].y).toBeGreaterThanOrEqual(Math.max(branding[0].y + branding[0].height, branding[1].y + branding[1].height));
+  expect(branding[2].width).toBeLessThanOrEqual(304);
 
   const player = await newDevice();
-  await player.setViewportSize({ width: 390, height: 844 });
+  await player.setViewportSize({ width: 320, height: 568 });
   await player.goto(`/join/${code}`);
   await expect(player.getByRole("img", { name: "تحدي المليون" })).toBeVisible();
   await expect(player.getByRole("heading", { name: "انضم إلى التحدي" })).toHaveCount(0);
@@ -58,16 +59,22 @@ test("Million Challenge uses its own artwork, feedback, and live leaderboard", a
   await player.getByRole("button", { name: "انضمام" }).click();
   const participants = display.getByRole("list", { name: "المشاركون" });
   await expect(participants.getByText(name, { exact: true })).toBeVisible();
-  await expect(player.getByRole("img", { name: "تحدي المليون" })).toBeVisible();
+  const playerLogo = player.getByRole("main").getByRole("img", { name: "تحدي المليون" });
+  await expect(playerLogo).toHaveCSS("width", "224px");
   await readyButton(player).click();
 
   const choices = player.getByRole("group", { name: "اختر إجابة" });
+  const questionPanel = player.locator(".million-panel");
   for (let number = 1; number <= millionContent.questionsPerRound; number++) {
     await expect(player.getByText(`السؤال ${number} من ${millionContent.questionsPerRound}`)).toBeVisible();
     const prompt = await player.getByRole("heading", { level: 2 }).innerText();
     const question = millionContent.questions.find((candidate) => candidate.prompt === prompt)!;
     const index = number === 1 ? (question.answer + 1) % question.choices.length : question.answer;
     const answer = choices.getByRole("button", { name: question.choices[index], exact: true });
+    if (number === 1) {
+      await expect(player.getByText("رصيدك", { exact: true })).toBeVisible();
+      await expect(questionPanel.getByText("رصيدك", { exact: true })).toHaveCount(0);
+    }
     if (number === millionContent.questionsPerRound) {
       // An idle display fetches the new event standings when the round commits.
       await Promise.all([
@@ -81,6 +88,9 @@ test("Million Challenge uses its own artwork, feedback, and live leaderboard", a
       const feedback = player.getByRole("status").filter({ hasText: "إجابة غير صحيحة" });
       await expect(feedback).toHaveCount(1);
       await expect(feedback.getByText("انتظر السؤال التالي.")).toBeVisible();
+      await expect(questionPanel).toBeInViewport({ ratio: 1 });
+      await expect(choices).toHaveCount(0);
+      await expect(questionPanel.getByRole("heading", { name: prompt, exact: true })).toHaveCount(0);
       await expect(player.getByText(name, { exact: true })).not.toBeVisible();
       await expect(participants.getByText(name, { exact: true })).toBeVisible();
     }

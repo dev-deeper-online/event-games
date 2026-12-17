@@ -60,6 +60,7 @@ button:disabled { opacity:.58; cursor:default; }
 .game-artwork { width:min(100%,34rem); align-self:center; display:flex; justify-content:center; margin-inline:auto; }
 .game-artwork img { display:block; width:100%; height:auto; object-fit:contain; }
 .game-artwork[data-display] { width:min(100%,25rem); }
+.game-artwork[data-game="million"] { width:min(100%,70vw,19rem); }
 .participants { display:flex; justify-content:center; gap:.75rem; list-style:none; flex-wrap:wrap; }
 .participants li { display:flex; align-items:center; gap:.65rem; max-width:100%; overflow-wrap:anywhere; padding:.45rem 1rem; border-radius:999px; background:#19151acc; border:1px solid var(--border); font-size:clamp(1.05rem,2.5vw,1.5rem); font-weight:700; }
 .participants strong { color:#ffb6bc; }
@@ -92,6 +93,11 @@ button:disabled { opacity:.58; cursor:default; }
 .leaderboard-score { font-size:clamp(1.5rem,4vw,2.5rem); }
 .answer-feedback { display:flex; flex-direction:column; gap:.25rem; padding:1rem 1.15rem; border:1px solid #d48d49; border-radius:1rem; background:linear-gradient(140deg,#422a1d,#2c201d); color:#fff1d8; font-size:1.08rem; }
 .answer-feedback strong { font-size:1.35rem; }
+.million-result-panel { min-height:clamp(8rem,33svh,18rem); justify-content:center; text-align:center; }
+.million-result-panel[data-correct="true"] { background:linear-gradient(140deg,#143a2c,#142722); border-color:#4e946f; color:#e0ffed; }
+.million-result-panel[data-correct="false"] { background:linear-gradient(140deg,#422a1d,#2c201d); border-color:#d48d49; }
+.million-result-panel .answer-feedback { gap:.75rem; padding:0; background:none; border:0; }
+.million-result-panel .answer-feedback strong,.million-result-panel .result { font-size:clamp(1.65rem,5vw,3rem); }
 .countdown { font-size:clamp(3rem,10vw,6rem); text-align:center; color:#ff5d68; font-variant-numeric:tabular-nums; }
 .outcomes { display:flex; flex-direction:column; gap:.4rem; list-style:none; }
 .outcomes li { padding:.5rem .75rem; border-radius:.65rem; background:#18171dcc; }
@@ -105,6 +111,7 @@ button:disabled { opacity:.58; cursor:default; }
 }
 @media (max-width:900px) and (max-height:500px) {
  .game-artwork, .game-artwork[data-display] { width:min(38vw,12rem); }
+ .game-artwork[data-game="million"] { width:min(38vw,8rem); }
  main:has(> .event-brand + .game-artwork) { gap:.5rem; padding-block:.4rem; }
  main:has(> .event-brand + .game-artwork) .lobby { gap:.5rem; padding:.7rem; }
 }
