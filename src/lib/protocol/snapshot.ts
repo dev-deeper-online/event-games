@@ -18,7 +18,7 @@ export type Snapshot = {
   match: Match | null;
   stopNotice: { reason: StopReason; remainingMs: number } | null;
   refreshInMs: number | null;
-  /** Present on completed matches and on idle quiz displays. */
+  /** Present on idle displays and on completed quiz matches. */
   leaderboard?: LeaderboardEntry[];
 };
 

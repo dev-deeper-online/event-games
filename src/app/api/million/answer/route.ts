@@ -1,4 +1,4 @@
-import { publishChanged } from "@/lib/ably";
+import { publishChanged, publishLeaderboardChanged } from "@/lib/ably";
 import { submitMillionAnswer } from "@/lib/million";
 import { asDevice, refuse } from "@/lib/route";
 
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
     const result = await submitMillionAnswer(device, body.roundId, body.question, body.choice, receivedAt);
     if ("error" in result) return refuse(result);
 
-    await publishChanged(device.code);
+    await Promise.all([publishChanged(device.code), result.completed && publishLeaderboardChanged("million")]);
     return Response.json({}, { status: 201 });
   });
 }

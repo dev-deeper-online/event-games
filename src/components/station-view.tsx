@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { EventBrand } from "@/components/event-brand";
-import { QuizArtwork } from "@/components/quiz-artwork";
+import { GameArtwork } from "@/components/game-artwork";
+import { Leaderboard } from "@/components/leaderboard";
 import { MillionView } from "@/components/million-view";
-import { QuizLeaderboard, QuizMatch, StopMatch, useCommand } from "@/components/quiz-view";
+import { QuizMatch, StopMatch, useCommand } from "@/components/quiz-view";
 import { JoinPanel } from "@/components/qr-code";
 import { tokenKey, type StationRole } from "@/lib/protocol/device";
-import { gameLabels, isPlayer, roleLabels } from "@/lib/protocol/roles";
+import { formatPrize } from "@/lib/protocol/million";
+import { isPlayer } from "@/lib/protocol/roles";
 import type { Snapshot } from "@/lib/protocol/snapshot";
 import { useStation, type Send } from "@/lib/use-station";
 
@@ -28,39 +30,41 @@ export function StationView({ code, role }: { code: string; role: StationRole })
 function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
   const { role, match, millionRound, leaderboard, stopNotice, gameType } = snapshot;
   const display = role === "display";
-  const running = gameType === "quiz" ? match !== null && match.phase !== "complete" : millionRound !== null && millionRound.phase !== "complete";
-  const matchOnly = running && display;
-  const waiting = !display && (gameType === "quiz" ? !match : !millionRound);
+  const round = match ?? millionRound;
+  const running = round !== null && round.phase !== "complete";
+  const waiting = !display && round === null;
 
-  if (display && stopNotice) return <section className="match" role="status"><EventBrand />{gameType === "quiz" && <QuizArtwork display />}<h1>انتهت الجولة</h1>
+  if (display && stopNotice) return <section className="match" role="status"><EventBrand /><GameArtwork gameType={gameType} display /><h1>انتهت الجولة</h1>
     <p>{stopNotice.reason === "display" ? "أوقف المشرف الجولة." : "انقطع اتصال أحد اللاعبين."}</p></section>;
 
   return <>
     <EventBrand />
-    {gameType === "quiz" && <QuizArtwork display={display} />}
-    {!matchOnly && gameType === "million" && <header className="session-header"><p className="eyebrow">جلسة {gameLabels[gameType]}</p><h1>{roleLabels[role]}</h1></header>}
-    {gameType === "quiz" && display && <Participants snapshot={snapshot} />}
+    <GameArtwork gameType={gameType} display={display} />
+    {display && <Participants snapshot={snapshot} />}
     {gameType === "quiz" && match && <QuizMatch match={match} role={role} send={send} />}
     {gameType === "quiz" && display && match && match.phase !== "complete" && <StopMatch key={match.id} matchId={match.id} send={send} />}
-    {gameType === "million" && <MillionView round={millionRound} snapshot={snapshot} send={send} />}
+    {millionRound && <MillionView round={millionRound} role={role} send={send} />}
     {waiting && <Lobby snapshot={snapshot} send={send} />}
     {role === "guest" && !waiting && <PlayAgain snapshot={snapshot} send={send} />}
-    {display && !running && <div className="idle"><JoinPanel code={snapshot.code} />{gameType === "quiz" && leaderboard && <QuizLeaderboard entries={leaderboard} />}</div>}
+    {display && !running && <div className="idle"><JoinPanel code={snapshot.code} />{leaderboard && <Leaderboard entries={leaderboard} gameType={gameType} />}</div>}
   </>;
 }
 
-function Participants({ snapshot: { match, seats } }: { snapshot: Snapshot }) {
+function Participants({ snapshot: { gameType, match, millionRound, seats } }: { snapshot: Snapshot }) {
   const seated = seats.flatMap(({ role, name }) => isPlayer(role) && name ? [{ role, name }] : []);
-  const matched = match ? Object.entries(match.players).map(([role, player]) => ({ role, ...player })) : [];
-  const players = (!match || match.phase === "complete") && seated.length ? seated : matched;
+  const played = match ? Object.entries(match.players).map(([role, player]) => ({ role, ...player })) : [];
+  if (millionRound) played.push({ role: "player1", name: millionRound.playerName, score: millionRound.total });
+
+  const round = match ?? millionRound;
+  const players = (!round || round.phase === "complete") && seated.length ? seated : played;
   if (!players.length) return null;
 
   return (
-    <ul className="quiz-participants" aria-label="المشاركون">
+    <ul className="participants" aria-label="المشاركون">
       {players.map((player) => (
         <li key={player.role}>
           <bdi>{player.name}</bdi>
-          {"score" in player && <strong className="numeric">{player.score}</strong>}
+          {"score" in player && <strong className="numeric">{gameType === "million" ? formatPrize(player.score) : player.score}</strong>}
         </li>
       ))}
     </ul>

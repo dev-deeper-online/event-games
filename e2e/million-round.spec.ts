@@ -70,7 +70,7 @@ async function playThrough(s: Station, wrongNumbers: number[], at = start) {
   return { at: atNow, totals, player };
 }
 
-test("five correct answers award one million, one prize per question", async () => {
+test("five correct answers award one million and place the completed round on the event leaderboard", async () => {
   const s = await stationed();
   const { round } = s;
 
@@ -81,6 +81,17 @@ test("five correct answers award one million, one prize per question", async () 
   expect(complete.total).toBe(fullTotal);
   expect(complete.question).toMatchObject({ number: content.questionsPerRound, prize: prizes[4] });
   expect(complete.result).toMatchObject({ correct: true, awarded: prizes[4] });
+  const { token } = await createSession("million");
+  const viewer = await authenticate(new Request("http://test", { headers: bearer(token) }));
+  if (!viewer) throw new Error("Could not authenticate the leaderboard viewer");
+  try {
+    expect((await snapshotFor(viewer, at)).leaderboard).toContainEqual({
+      id: complete.id, name: "Amira", score: fullTotal, rank: 1,
+    });
+    expect((await snapshotFor(player, at)).leaderboard).toBeUndefined();
+  } finally {
+    await db.query("delete from sessions where id = $1", [viewer.sessionId]);
+  }
 });
 
 test("a round that misses some questions keeps going and pays only the correct ones", async () => {

@@ -3,7 +3,7 @@ import type { PoolClient } from "pg";
 import { presentDeviceIds } from "./ably";
 import { abandonMs as millionAbandonMs, millionFor, millionRefreshInMs, startMillionRound } from "./million";
 import { db, isUniqueViolation, lockSession, transaction } from "./db";
-import { isPlayer, isQuizDisplay, playerSlots, type GameType, type PlayerRole, type Role } from "./protocol/roles";
+import { isPlayer, playerSlots, type GameType, type PlayerRole, type Role } from "./protocol/roles";
 import type { Snapshot } from "./protocol/snapshot";
 import { eventLeaderboard } from "./leaderboard";
 import { abandonMs as quizAbandonMs, matchRefreshInMs, quizFor, refreshMatchConnection, startMatchWith } from "./quiz";
@@ -171,11 +171,11 @@ export async function snapshotFor(
     gameType === "quiz" ? quizFor(sessionId, role, deviceId, now) : { match: null, stopNotice: null },
     gameType === "million" ? millionFor(sessionId, role, deviceId, now) : null,
   ]);
-  const showLeaderboard = match?.phase === "complete" || (!match && isQuizDisplay({ gameType, role }));
-  const leaderboard = showLeaderboard ? await eventLeaderboard() : undefined;
+  const running: (typeof match | typeof millionRound) | null = match ?? millionRound;
+  const showLeaderboard = match?.phase === "complete" || (role === "display" && (!running || running.phase === "complete"));
+  const leaderboard = showLeaderboard ? await eventLeaderboard(gameType) : undefined;
   const seats: Role[] = ["display", ...playerSlots[gameType]];
   const me = devices.find((device) => device.id === deviceId);
-  const running: (typeof match | typeof millionRound) | null = gameType === "quiz" ? match : millionRound;
   return {
     code,
     gameType,

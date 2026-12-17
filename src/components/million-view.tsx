@@ -1,34 +1,35 @@
 "use client";
 
-import type { MillionRound, Snapshot } from "@/lib/protocol/snapshot";
-import { isPlayer } from "@/lib/protocol/roles";
+import { formatPrize, type MillionRound } from "@/lib/protocol/million";
+import { isPlayer, type Role } from "@/lib/protocol/roles";
 import type { Send } from "@/lib/use-station";
 import { useCommand } from "@/components/quiz-view";
 import { Countdown } from "@/components/countdown";
 
-const money = new Intl.NumberFormat("en-US");
-const showMoney = (value: number) => <bdi className="numeric">{money.format(value)}</bdi>;
+const showMoney = (value: number) => <bdi className="numeric">{formatPrize(value)}</bdi>;
 
-export function MillionView({ round, snapshot, send }: { round: MillionRound | null; snapshot: Snapshot; send: Send }) {
-  if (!round) return null;
-  const player = isPlayer(snapshot.role);
+export function MillionView({ round, role, send }: { round: MillionRound; role: Role; send: Send }) {
+  const player = isPlayer(role);
 
   if (round.phase === "countdown") return (
-    <section className="million-panel match" aria-live="polite">
-      <p className="eyebrow">استعد يا <bdi>{round.playerName}</bdi></p>
-      <h2>تحدي المليون</h2>
+    <section className="million-panel match">
+      <h2>استعد للسؤال الأول</h2>
       <Countdown startsInMs={round.startsInMs} />
     </section>
   );
 
+  if (round.phase === "complete") return (
+    <section className="million-panel match">
+      <h2>انتهى التحدي</h2>
+      <RoundResult result={round.result} />
+      {role !== "display" && <p className="result">إجمالي جائزتك: {showMoney(round.total)}</p>}
+    </section>
+  );
+
   const { question } = round;
-  const wonSoFar = round.total;
   return (
-    <section className="million-panel match" aria-live="polite">
-      <div className="score-total">
-        <span>رصيد <bdi>{round.playerName}</bdi></span>
-        <strong>{showMoney(wonSoFar)}</strong>
-      </div>
+    <section className="million-panel match">
+      {player && <div className="score-total"><span>رصيدك</span><strong>{showMoney(round.total)}</strong></div>}
       <div className="prize-grid" aria-label="درجات الجائزة">
         {round.prizes.map((prize, index) => (
           <div className="prize-step" key={index} aria-current={question.number === index + 1 ? "step" : undefined}>
@@ -46,23 +47,18 @@ export function MillionView({ round, snapshot, send }: { round: MillionRound | n
         </ol>
       )}
       {round.phase === "open" && player && !round.canAnswer && <p className="hint" role="status">تم تسجيل إجابتك، ننتظر النتيجة…</p>}
-      {round.phase === "closed" && <RoundResult round={round} />}
-      {round.phase === "complete" && (
-        <div className="result" role="status">
-          <h2>انتهى التحدي</h2>
-          <p>مبروك <bdi>{round.playerName}</bdi>!</p>
-          <p>إجمالي جائزتك: {showMoney(round.total)}</p>
-        </div>
-      )}
+      {round.phase === "closed" && <RoundResult result={round.result} continuing />}
     </section>
   );
 }
 
-function RoundResult({ round }: { round: Extract<MillionRound, { phase: "closed" }> }) {
-  return <p className="result" role="status">
-    {round.result.correct ? <>إجابة صحيحة! ربحت {showMoney(round.result.awarded)}</> : <>إجابة غير صحيحة، لا جائزة لهذا السؤال</>}
-    <span className="hint">　يستمر التحدي تلقائياً</span>
-  </p>;
+function RoundResult({ result, continuing = false }: { result: { correct: boolean; awarded: number }; continuing?: boolean }) {
+  if (result.correct) return <p className="result" role="status">إجابة صحيحة! الجائزة {showMoney(result.awarded)}</p>;
+
+  return <div className="answer-feedback" role="status">
+    <strong>إجابة غير صحيحة</strong>
+    <span>{continuing ? "انتظر السؤال التالي." : "لا جائزة للسؤال الأخير."}</span>
+  </div>;
 }
 
 function AnswerChoices({ round, send }: { round: Extract<MillionRound, { phase: "open" }>; send: Send }) {

@@ -64,8 +64,8 @@ CI runs all of these on every push and reads the key from the `ABLY_API_KEY` rep
 - Postgres is the source of truth. After a change commits, the server publishes a `changed`
   message on the session's Ably channel. Devices fetch a new snapshot on changes and on every
   connect and reconnect.
-- Ably presence shows which devices are connected to each session. Quiz displays also listen
-  for event-wide leaderboard changes.
+- Ably presence tracks which devices are connected to each session. Displays also listen
+  for event-wide leaderboard changes for their game.
   Only the server publishes.
 
 ## How Million Challenge works
@@ -73,6 +73,8 @@ CI runs all of these on every push and reads the key from the `ABLY_API_KEY` rep
 A round draws five distinct questions at random. Each correct answer adds its prize to the total.
 A wrong answer adds zero and the round continues. The maximum total is 1,000,000. The display and
 player see the same running total and final prize. Once the round ends, the display can accept another guest.
+The Million Challenge leaderboard ranks completed rounds across sessions by their final prize total.
+It shows the first ten places, including any ties at the cutoff.
 
 ## How a quiz match works
 

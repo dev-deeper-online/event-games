@@ -20,7 +20,7 @@ export async function POST(request: Request) {
       return refuse(result);
     }
 
-    await Promise.all([publishChanged(device.code), result.completed && publishLeaderboardChanged()]);
+    await Promise.all([publishChanged(device.code), result.completed && publishLeaderboardChanged("quiz")]);
     return Response.json({}, { status: 201 });
   });
 }

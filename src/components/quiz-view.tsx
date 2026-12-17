@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Countdown } from "@/components/countdown";
 import { isPlayer, playerSlots, type Role } from "@/lib/protocol/roles";
-import type { LeaderboardEntry, Match, ShownMatch } from "@/lib/protocol/snapshot";
+import type { Match, ShownMatch } from "@/lib/protocol/snapshot";
 import type { Send } from "@/lib/use-station";
 
 /** Runs one command at a time, keeping the message from the last one that failed. */
@@ -126,7 +126,7 @@ function Choices({ match, send }: { match: ShownMatch; send: Send }) {
 
   return (
     <>
-      <div className="choices quiz-choices" role="group" aria-label="الخيارات">
+      <div className="choices" role="group" aria-label="الخيارات">
         {match.question.choices.map((choice, index) => (
           <button
             key={index}
@@ -141,31 +141,5 @@ function Choices({ match, send }: { match: ShownMatch; send: Send }) {
       {/* Once the question is settled for this player, a refused tap no longer needs explaining. */}
       {open && error && <p role="alert">{error}</p>}
     </>
-  );
-}
-
-export function QuizLeaderboard({ entries }: { entries: LeaderboardEntry[] }) {
-  return (
-    <section aria-label="ترتيب المشاركين">
-      {entries.length ? (
-        <ol className="leaderboard" aria-label="ترتيب المشاركين">
-          {entries.map(({ id, name, rank, score }) => (
-            <li key={id} data-rank={rank}>
-              <span className="leaderboard-rank">
-                {rank <= 3 ? (
-                  <svg viewBox="0 0 24 24" role="img" aria-label={`المركز ${rank}`}>
-                    <path fill="currentColor" d="M2 6l5.5 4L12 3l4.5 7L22 6l-2.5 11h-15L2 6zm3 13h14v2H5z" />
-                  </svg>
-                ) : rank}
-              </span>
-              <bdi>{name}</bdi>
-              <strong className="leaderboard-score numeric">{score}</strong>
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p>لا توجد مباريات مكتملة بعد.</p>
-      )}
-    </section>
   );
 }

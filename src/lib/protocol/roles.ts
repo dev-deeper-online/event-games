@@ -17,16 +17,6 @@ export const isPlayer = (role: Role): role is PlayerRole => role === "player1" |
 /** A guest is a player device whose round has ended. It keeps its token and its own last result. */
 export type Role = "display" | PlayerRole | "guest";
 
-export const roleLabels: Record<Role, string> = {
-  display: "الشاشة",
-  player1: "اللاعب الأول",
-  player2: "اللاعب الثاني",
-  guest: "مشارك",
-};
-
-export const isQuizDisplay = ({ gameType, role }: { gameType: GameType; role: Role }) =>
-  gameType === "quiz" && role === "display";
-
 export const maxNameLength = 30;
 
 /** The name as it is saved, or null when it is not one a player can have. */

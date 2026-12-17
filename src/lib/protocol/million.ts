@@ -1,5 +1,7 @@
 /** The Million Challenge state shared by the browser and the server; the correct choice never enters it. */
 
+export const formatPrize = new Intl.NumberFormat("en-US").format;
+
 export type MillionQuestion = {
   number: number;
   prompt: string;

@@ -1,5 +1,6 @@
 import { createHttpClient, type PubSubHttpClient } from "@ably/pubsub-server";
 import { channelName, eventChannelFor, leaderboardChannel } from "./protocol/channels";
+import type { GameType } from "./protocol/roles";
 import type { Device } from "./sessions";
 
 let client: PubSubHttpClient | undefined;
@@ -29,7 +30,7 @@ export async function presentDeviceIds(code: string) {
 
 export const publishChanged = (code: string) => publishSnapshotChange(channelName(code));
 
-export const publishLeaderboardChanged = () => publishSnapshotChange(leaderboardChannel);
+export const publishLeaderboardChanged = (gameType: GameType) => publishSnapshotChange(leaderboardChannel(gameType));
 
 /**
  * Tells subscribed devices to fetch a new snapshot after the change is committed.
