@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState, type ReactNode } from "react";
 import { formatPrize, type MillionRound } from "@/lib/protocol/million";
 import { isPlayer, type Role } from "@/lib/protocol/roles";
 import type { Send } from "@/lib/use-station";
@@ -8,7 +9,7 @@ import { Countdown } from "@/components/countdown";
 
 const showMoney = (value: number) => <bdi className="numeric">{formatPrize(value)}</bdi>;
 
-export function MillionView({ round, role, send }: { round: MillionRound; role: Role; send: Send }) {
+export function MillionView({ round, role, send, replay }: { round: MillionRound; role: Role; send: Send; replay?: ReactNode }) {
   const player = isPlayer(role);
 
   if (round.phase === "countdown") return (
@@ -18,13 +19,15 @@ export function MillionView({ round, role, send }: { round: MillionRound; role: 
     </section>
   );
 
-  if (round.phase === "complete") return (
-    <section className="million-panel match">
-      <h2>انتهى التحدي</h2>
-      <RoundResult result={round.result} />
-      {role !== "display" && <p className="result">إجمالي جائزتك: {showMoney(round.total)}</p>}
-    </section>
-  );
+  if (round.phase === "complete") {
+    if (role !== "display") return <CompletedRound key={round.id} round={round} replay={replay} />;
+    return (
+      <section className="million-panel match">
+        <h2>انتهى التحدي</h2>
+        <RoundResult result={round.result} />
+      </section>
+    );
+  }
 
   const balance = player && (
     <div className="score-total"><span>رصيدك</span><strong>{showMoney(round.total)}</strong></div>
@@ -32,9 +35,7 @@ export function MillionView({ round, role, send }: { round: MillionRound; role: 
   if (player && round.phase === "closed") return (
     <>
       {balance}
-      <section className="million-panel match million-result-panel" data-correct={round.result.correct}>
-        <RoundResult result={round.result} continuing />
-      </section>
+      <AnswerResultPanel result={round.result} continuing />
     </>
   );
 
@@ -66,7 +67,38 @@ export function MillionView({ round, role, send }: { round: MillionRound; role: 
   );
 }
 
-function RoundResult({ result, continuing = false }: { result: { correct: boolean; awarded: number }; continuing?: boolean }) {
+type AnswerResult = Extract<MillionRound, { phase: "complete" }>["result"];
+
+function CompletedRound({ round, replay }: { round: Extract<MillionRound, { phase: "complete" }>; replay?: ReactNode }) {
+  const [feedbackEnded, setFeedbackEnded] = useState(false);
+  const showFeedback = !feedbackEnded && round.feedbackRemainingMs > 0;
+
+  useEffect(() => {
+    if (!showFeedback) return;
+    const timer = setTimeout(() => setFeedbackEnded(true), round.feedbackRemainingMs);
+    return () => clearTimeout(timer);
+  }, [showFeedback, round.feedbackRemainingMs]);
+
+  if (showFeedback) return <AnswerResultPanel result={round.result} />;
+
+  return (
+    <section className="million-panel match">
+      <h2>انتهى التحدي</h2>
+      <p className="result">إجمالي جائزتك: {showMoney(round.total)}</p>
+      {replay}
+    </section>
+  );
+}
+
+function AnswerResultPanel({ result, continuing }: { result: AnswerResult; continuing?: boolean }) {
+  return (
+    <section className="million-panel match million-result-panel" data-correct={result.correct}>
+      <RoundResult result={result} continuing={continuing} />
+    </section>
+  );
+}
+
+function RoundResult({ result, continuing = false }: { result: AnswerResult; continuing?: boolean }) {
   if (result.correct) return <p className="result" role="status">إجابة صحيحة! الجائزة {showMoney(result.awarded)}</p>;
 
   return <div className="answer-feedback" role="status">

@@ -126,7 +126,11 @@ export async function millionFor(sessionId: string, role: Role, deviceId: string
   const question: MillionQuestion = { number: shown.position, prompt: shown.prompt, choices: shown.choices, prize: shown.prize };
   const correct = shown.player_choice === shown.correct_choice;
   const result = { correct, awarded: correct ? shown.prize : 0 };
-  if (latest.completed_at) return { ...base, phase: "complete", question, result };
+  if (latest.completed_at) {
+    const answeredAt = shown.answered_at ?? latest.completed_at;
+    const feedbackRemainingMs = Math.max(0, answeredAt.getTime() + content.pauseSeconds * 1000 - now);
+    return { ...base, phase: "complete", question, result, feedbackRemainingMs };
+  }
   if (shown.answered_at) return { ...base, phase: "closed", question, result, nextInMs: Math.max(0, waitMs) };
   return { ...base, phase: "open", question, canAnswer: isPlayer(role) };
 }

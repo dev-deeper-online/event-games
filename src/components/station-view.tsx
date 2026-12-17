@@ -33,6 +33,7 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
   const round = match ?? millionRound;
   const running = round !== null && round.phase !== "complete";
   const waiting = !display && round === null;
+  const replay = role === "guest" && !waiting ? <PlayAgain snapshot={snapshot} send={send} /> : null;
 
   if (display && stopNotice) return <section className="match" role="status"><EventBrand /><GameArtwork gameType={gameType} display /><h1>انتهت الجولة</h1>
     <p>{stopNotice.reason === "display" ? "أوقف المشرف الجولة." : "انقطع اتصال أحد اللاعبين."}</p></section>;
@@ -43,9 +44,9 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
     {display && <Participants snapshot={snapshot} />}
     {gameType === "quiz" && match && <QuizMatch match={match} role={role} send={send} />}
     {gameType === "quiz" && display && match && match.phase !== "complete" && <StopMatch key={match.id} matchId={match.id} send={send} />}
-    {millionRound && <MillionView round={millionRound} role={role} send={send} />}
+    {millionRound && <MillionView round={millionRound} role={role} send={send} replay={replay} />}
     {waiting && <Lobby snapshot={snapshot} send={send} />}
-    {role === "guest" && !waiting && <PlayAgain snapshot={snapshot} send={send} />}
+    {!millionRound && replay}
     {display && !running && <div className="idle"><JoinPanel code={snapshot.code} />{leaderboard && <Leaderboard entries={leaderboard} gameType={gameType} />}</div>}
   </>;
 }

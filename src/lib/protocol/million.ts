@@ -38,5 +38,7 @@ export type MillionRound = {
       phase: "complete";
       question: MillionQuestion;
       result: { correct: boolean; awarded: number };
+      /** How long the player's final answer remains on screen before the prize summary. */
+      feedbackRemainingMs: number;
     }
 );

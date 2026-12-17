@@ -65,6 +65,8 @@ test("Million Challenge uses its own artwork, feedback, and live leaderboard", a
 
   const choices = player.getByRole("group", { name: "اختر إجابة" });
   const questionPanel = player.locator(".million-panel");
+  const replay = player.getByRole("button", { name: "العب مرة أخرى" });
+  const summary = player.getByRole("heading", { name: "انتهى التحدي" });
   for (let number = 1; number <= millionContent.questionsPerRound; number++) {
     await expect(player.getByText(`السؤال ${number} من ${millionContent.questionsPerRound}`)).toBeVisible();
     const prompt = await player.getByRole("heading", { level: 2 }).innerText();
@@ -79,7 +81,13 @@ test("Million Challenge uses its own artwork, feedback, and live leaderboard", a
       // An idle display fetches the new event standings when the round commits.
       await Promise.all([
         viewer.waitForResponse((response) => new URL(response.url()).pathname === "/api/snapshot" && response.ok()),
-        answer.click(),
+        (async () => {
+          await answer.click();
+          const finalFeedback = player.locator(".million-result-panel").getByRole("status");
+          await expect(finalFeedback).toContainText("إجابة صحيحة");
+          await expect(summary).toHaveCount(0);
+          await expect(replay).toHaveCount(0);
+        })(),
       ]);
     } else {
       await answer.click();
@@ -95,8 +103,11 @@ test("Million Challenge uses its own artwork, feedback, and live leaderboard", a
       await expect(participants.getByText(name, { exact: true })).toBeVisible();
     }
   }
-  await expect(player.getByRole("heading", { name: "انتهى التحدي" })).toBeVisible();
+  await expect(summary).toBeVisible();
+  await expect(player.locator(".million-result-panel")).toHaveCount(0);
   await expect(player.getByText("إجمالي جائزتك: 900,000")).toBeVisible();
+  await replay.click();
+  await expect(readyButton(player)).toBeVisible();
   await expect(leaderboard).toBeVisible();
   await expect(display.getByRole("img", { name: "تحدي المليون" })).toBeVisible();
 });

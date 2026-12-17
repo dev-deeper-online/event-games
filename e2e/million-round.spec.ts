@@ -77,10 +77,13 @@ test("five correct answers award one million and place the completed round on th
   expect(await round(s.player, start - 1)).toMatchObject({ phase: "countdown", playerName: "Amira", total: 0 });
   const { at, player } = await playThrough(s, []);
   const complete = phase(await round(player, at), "complete");
+  const justAnswered = phase(await round(player, at - pause + 1), "complete");
   expect(fullTotal).toBe(1_000_000);
   expect(complete.total).toBe(fullTotal);
   expect(complete.question).toMatchObject({ number: content.questionsPerRound, prize: prizes[4] });
   expect(complete.result).toMatchObject({ correct: true, awarded: prizes[4] });
+  expect(justAnswered.feedbackRemainingMs).toBe(Math.max(0, pause - 1));
+  expect(complete.feedbackRemainingMs).toBe(0);
   const { token } = await createSession("million");
   const viewer = await authenticate(new Request("http://test", { headers: bearer(token) }));
   if (!viewer) throw new Error("Could not authenticate the leaderboard viewer");
