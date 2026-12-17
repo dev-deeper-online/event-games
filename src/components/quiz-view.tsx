@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Countdown } from "@/components/countdown";
+import { AnswerFeedback, QuestionCard, QuestionChoices, QuestionCountdown } from "@/components/game-question";
 import type { Match, ShownMatch } from "@/lib/protocol/snapshot";
 import type { Send } from "@/lib/use-station";
 
@@ -51,11 +51,26 @@ export function StartMatch({ readyCount, send }: { readyCount: number; send: Sen
 
 type Played = Extract<Match, { result: unknown }>;
 
-function lastQuestion({ players, result, myPlayerId }: Played) {
+function lastQuestion({ players, result }: Played) {
   if (!result.scorer) return "لا نقاط هذه المرة";
-  return result.scorer === myPlayerId
-    ? `إجابة صحيحة — ${result.points} نقطة`
-    : `${players[result.scorer].name} يحصل على ${result.points} نقطة`;
+  return <><bdi>{players[result.scorer].name}</bdi> يحصل على <bdi className="numeric">{result.points}</bdi> نقطة</>;
+}
+
+function PlayerAnswerFeedback({ match }: { match: ShownMatch }) {
+  if (match.phase !== "open" && match.result.scorer === match.myPlayerId) {
+    return <AnswerFeedback correct>حصلت على <bdi className="numeric">{match.result.points}</bdi> نقطة.</AnswerFeedback>;
+  }
+
+  const answeredWrong = match.outcomes.some((outcome) => outcome.player === match.myPlayerId && outcome.kind === "wrong");
+  if (answeredWrong) {
+    return (
+      <AnswerFeedback correct={false}>
+        {match.phase === "complete" ? "لم تحصل على نقاط في السؤال الأخير." : "انتظر السؤال التالي."}
+      </AnswerFeedback>
+    );
+  }
+
+  return match.phase !== "open" && <p className="hint" role="status">{lastQuestion(match)}</p>;
 }
 
 /** Every answer to the question so far, wrong or scoring. The choice itself is never part of it. */
@@ -81,55 +96,35 @@ function Scores({ score }: { score: number }) {
 export function QuizMatch({ match, send }: { match: Match; send: Send }) {
   const player = match.myPlayerId ? match.players[match.myPlayerId] : undefined;
   if (match.phase === "countdown") {
-    return (
-      <section className="match">
-        <p className="eyebrow">استعدوا</p>
-        <h2>استعد للسؤال الأول</h2>
-        <Countdown startsInMs={match.startsInMs} />
-      </section>
-    );
+    return <QuestionCountdown startsInMs={match.startsInMs} />;
   }
   if (match.phase === "complete") {
     return (
       <section className="match">
         <h2>انتهت المباراة</h2>
-        <p className="result">نتيجة السؤال الأخير: {lastQuestion(match)}</p>
+        {player ? <PlayerAnswerFeedback match={match} /> : <p className="result">نتيجة السؤال الأخير: {lastQuestion(match)}</p>}
         {player && <Scores score={player.score} />}
       </section>
     );
   }
 
   const { question } = match;
-  const answeredWrong = player && match.outcomes.some((outcome) => outcome.player === match.myPlayerId && outcome.kind === "wrong");
   return (
-    <section className="match">
-      <p className="eyebrow">
-        السؤال <bdi className="numeric">{question.number}</bdi> من <bdi className="numeric">{match.questionCount}</bdi>
-      </p>
-      <h2><bdi dir="auto">{question.prompt}</bdi></h2>
-      {match.phase === "open" && match.closesInMs !== undefined && (
-        <Countdown key={question.number} startsInMs={match.closesInMs} compact />
-      )}
+    <QuestionCard question={question} questionCount={match.questionCount} closesInMs={match.phase === "open" ? match.closesInMs : undefined}>
       {player ? (
-        // Keyed by question, so a message about one never carries over to the next.
-        <Choices key={`${match.id}/${question.number}`} match={match} send={send} />
+        <>
+          <Choices key={`${match.id}/${question.number}`} match={match} send={send} />
+          <PlayerAnswerFeedback match={match} />
+          <Scores score={player.score} />
+        </>
       ) : (
-        <ol className="choices" aria-label="الخيارات">
-          {question.choices.map((choice, index) => (
-            <li key={index}><bdi dir="auto">{choice}</bdi></li>
-          ))}
-        </ol>
+        <>
+          <QuestionChoices choices={question.choices} />
+          <Outcomes match={match} />
+          {match.phase === "closed" && !match.result.scorer && <p className="hint" role="status">لا نقاط هذه المرة</p>}
+        </>
       )}
-      {!player && <Outcomes match={match} />}
-      {match.phase === "closed" && !player && !match.result.scorer && <p className="result">لا نقاط هذه المرة</p>}
-      {answeredWrong && (
-        <div className="answer-feedback" role="status">
-          <strong>إجابة غير صحيحة</strong>
-          <span>انتظر السؤال التالي.</span>
-        </div>
-      )}
-      {player && <Scores score={player.score} />}
-    </section>
+    </QuestionCard>
   );
 }
 
@@ -140,18 +135,11 @@ function Choices({ match, send }: { match: ShownMatch; send: Send }) {
 
   return (
     <>
-      <div className="choices" role="group" aria-label="الخيارات">
-        {match.question.choices.map((choice, index) => (
-          <button
-            key={index}
-            type="button"
-            disabled={!open || pending}
-            onClick={() => run("/api/answer", { matchId: match.id, question: match.question.number, choice: index, retryId })}
-          >
-            <bdi dir="auto">{choice}</bdi>
-          </button>
-        ))}
-      </div>
+      <QuestionChoices
+        choices={match.question.choices}
+        disabled={!open || pending}
+        onChoice={(choice) => run("/api/answer", { matchId: match.id, question: match.question.number, choice, retryId })}
+      />
       {/* Once the question is settled for this player, a refused tap no longer needs explaining. */}
       {open && error && <p role="alert">{error}</p>}
     </>
