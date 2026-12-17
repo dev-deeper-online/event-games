@@ -4,8 +4,8 @@ test("creating a session opens its display with a QR code to the join page and t
   const display = await newDevice();
   const code = await createSession(display, "quiz");
 
-  await expect(display.getByRole("heading", { name: "Display" })).toBeVisible();
-  const qr = display.getByRole("img", { name: "QR code to join" });
+  await expect(display.getByRole("heading", { name: "الشاشة" })).toBeVisible();
+  const qr = display.getByRole("img", { name: "رمز QR للانضمام" });
   await expect(qr).toBeVisible();
   await expect(qr.locator("svg path")).not.toHaveCount(0);
   await expect(qr).toHaveAttribute("data-url", `${baseURL}/join/${code}`);
@@ -14,37 +14,37 @@ test("creating a session opens its display with a QR code to the join page and t
   // Scanning the code opens this address on a guest's phone.
   const guest = await newDevice();
   await guest.goto(await qr.getAttribute("data-url") as string);
-  await expect(guest.getByLabel("Your name")).toBeVisible();
+  await expect(guest.getByLabel("اسمك")).toBeVisible();
 });
 
 test("the display shows players, their names and Ready as they join and leave", async ({ newDevice }) => {
   const display = await newDevice();
   const code = await createSession(display, "quiz");
-  await expect(seatStatus(display, "Display")).toHaveText("Connected");
-  await expect(seatStatus(display, "Player 1")).toHaveText("Waiting to join");
-  await expect(seatStatus(display, "Player 2")).toHaveText("Waiting to join");
+  await expect(seatStatus(display, "الشاشة")).toHaveText("متصل");
+  await expect(seatStatus(display, "اللاعب الأول")).toHaveText("بانتظار الانضمام");
+  await expect(seatStatus(display, "اللاعب الثاني")).toHaveText("بانتظار الانضمام");
 
   const player = await newDevice();
   await join(player, code, "Amira");
-  await expect(seatStatus(display, "Player 1")).toHaveText("Connected");
-  await expect(display.getByRole("list", { name: "Devices" }).getByText("Amira")).toBeVisible();
+  await expect(seatStatus(display, "اللاعب الأول")).toHaveText("متصل");
+  await expect(display.getByRole("list", { name: "الأجهزة" }).getByText("Amira")).toBeVisible();
 
   await readyButton(player).click();
-  await expect(player.getByText("Waiting for the other player.")).toBeVisible();
+  await expect(player.getByText("بانتظار اللاعب الآخر.")).toBeVisible();
   await expect(display.getByTestId("seat-ready")).toHaveCount(1);
 
   await player.goto("about:blank");
-  await expect(seatStatus(display, "Player 1")).toHaveText("Not connected");
+  await expect(seatStatus(display, "اللاعب الأول")).toHaveText("غير متصل");
 });
 
-test("a budget session has a single player slot", async ({ newDevice }) => {
+test("the Million Challenge station has a single player slot", async ({ newDevice }) => {
   const display = await newDevice();
-  await createSession(display, "budget");
+  await createSession(display, "million");
 
-  await expect(seatStatus(display, "Player 1")).toHaveText("Waiting to join");
-  await expect(seatStatus(display, "Player 2")).toHaveCount(0);
-  await expect(display.getByRole("img", { name: "QR code to join" })).toBeVisible();
-  await expect(display.getByRole("table", { name: "Event leaderboard" })).toHaveCount(0);
+  await expect(seatStatus(display, "اللاعب الأول")).toHaveText("بانتظار الانضمام");
+  await expect(seatStatus(display, "اللاعب الثاني")).toHaveCount(0);
+  await expect(display.getByRole("img", { name: "رمز QR للانضمام" })).toBeVisible();
+  await expect(display.getByRole("table", { name: "ترتيب المشاركين" })).toHaveCount(0);
 });
 
 test("a join code can be typed in lower case with spaces", async ({ newDevice }) => {
@@ -52,11 +52,11 @@ test("a join code can be typed in lower case with spaces", async ({ newDevice })
 
   const player = await newDevice();
   await player.goto("/");
-  await player.getByLabel("Join code").fill(` ${code.slice(0, 3).toLowerCase()} ${code.slice(3).toLowerCase()} `);
-  await player.getByRole("button", { name: "Continue" }).click();
-  await player.getByLabel("Your name").fill("Amira");
-  await player.getByRole("button", { name: "Join" }).click();
+  await player.getByLabel("رمز الانضمام").fill(` ${code.slice(0, 3).toLowerCase()} ${code.slice(3).toLowerCase()} `);
+  await player.getByRole("button", { name: "متابعة" }).click();
+  await player.getByLabel("اسمك").fill("Amira");
+  await player.getByRole("button", { name: "انضمام" }).click();
 
-  await expect(player.getByText("You are in as Amira.")).toBeVisible();
-  await expect(player.getByRole("heading", { name: "Player 1" })).toBeVisible();
+  await expect(player.getByText("أنت مسجل باسم Amira.")).toBeVisible();
+  await expect(player.getByRole("heading", { name: "اللاعب الأول" })).toBeVisible();
 });

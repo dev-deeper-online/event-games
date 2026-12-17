@@ -1,15 +1,15 @@
 /** The games and the seats in them. Like all of protocol/, shared by the browser and the server. */
 
-export const gameTypes = ["quiz", "budget"] as const;
+export const gameTypes = ["quiz", "million"] as const;
 export type GameType = (typeof gameTypes)[number];
 
-export const gameLabels: Record<GameType, string> = { quiz: "Quiz", budget: "Budget" };
+export const gameLabels: Record<GameType, string> = { quiz: "تحدي المعلومات", million: "تحدي المليون" };
 
 export type PlayerRole = "player1" | "player2";
 
 export const playerSlots: Record<GameType, readonly PlayerRole[]> = {
   quiz: ["player1", "player2"],
-  budget: ["player1"],
+  million: ["player1"],
 };
 
 export const isPlayer = (role: Role): role is PlayerRole => role === "player1" || role === "player2";
@@ -18,10 +18,10 @@ export const isPlayer = (role: Role): role is PlayerRole => role === "player1" |
 export type Role = "display" | PlayerRole | "guest";
 
 export const roleLabels: Record<Role, string> = {
-  display: "Display",
-  player1: "Player 1",
-  player2: "Player 2",
-  guest: "Guest",
+  display: "الشاشة",
+  player1: "اللاعب الأول",
+  player2: "اللاعب الثاني",
+  guest: "مشارك",
 };
 
 export const isQuizDisplay = ({ gameType, role }: { gameType: GameType; role: Role }) =>

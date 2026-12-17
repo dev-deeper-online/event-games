@@ -21,6 +21,7 @@ const seatedRoles = async (request: import("@playwright/test").APIRequestContext
 
 test("there is no operator page or start endpoint", async ({ page, request }) => {
   expect((await page.goto("/operator"))?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "الصفحة غير موجودة" })).toBeVisible();
   expect((await request.post("/api/match", { data: {} })).status()).toBe(404);
   const { code } = await createSessionByApi(request);
   expect((await request.post("/api/join", { data: { code, role: "operator", token: newToken() } })).status()).toBe(400);
@@ -31,7 +32,7 @@ test("an unknown code cannot join", async ({ newDevice }) => {
   // "0" is never used in a join code, so this one cannot exist.
   await submitJoin(page, "000000", "Amira");
 
-  await expect(message(page, "No session uses that code.")).toBeVisible();
+  await expect(message(page, "تعذر العثور على الجلسة.")).toBeVisible();
 });
 
 test("a third quiz device is told the station is full", async ({ newDevice }) => {
@@ -42,18 +43,18 @@ test("a third quiz device is told the station is full", async ({ newDevice }) =>
   const late = await newDevice();
   await submitJoin(late, code, "Chidi");
 
-  await expect(message(late, "This station is full.")).toBeVisible();
+  await expect(message(late, "المقاعد ممتلئة حالياً.")).toBeVisible();
   await expect(late).toHaveURL(`/join/${code}`);
 });
 
-test("a second budget device is told the station is full", async ({ newDevice }) => {
-  const code = await createSession(await newDevice(), "budget");
+test("a second Million Challenge player is told the station is full", async ({ newDevice }) => {
+  const code = await createSession(await newDevice(), "million");
   await join(await newDevice(), code, "Amira");
 
   const late = await newDevice();
   await submitJoin(late, code, "Bilal");
 
-  await expect(message(late, "This station is full.")).toBeVisible();
+  await expect(message(late, "المقاعد ممتلئة حالياً.")).toBeVisible();
 });
 
 test("a join whose reply was lost can be retried for the same seat", async ({ newDevice }) => {
@@ -69,13 +70,13 @@ test("a join whose reply was lost can be retried for the same seat", async ({ ne
     { times: 1 },
   );
   await submitJoin(player, code, "Amira");
-  await expect(message(player, "Something went wrong.")).toBeVisible();
+  await expect(message(player, "حدث خطأ. تحقق من الاتصال وحاول مرة أخرى.")).toBeVisible();
 
-  await player.getByRole("button", { name: "Join" }).click();
+  await player.getByRole("button", { name: "انضمام" }).click();
 
-  await expect(player.getByText("You are in as Amira.")).toBeVisible();
-  await expect(player.getByRole("heading", { name: "Player 1" })).toBeVisible();
-  await expect(player.getByRole("status")).toHaveText("Connected");
+  await expect(player.getByText("أنت مسجل باسم Amira.")).toBeVisible();
+  await expect(player.getByRole("heading", { name: "اللاعب الأول" })).toBeVisible();
+  await expect(player.getByRole("status")).toHaveText("متصل");
 });
 
 test("a device that never joined cannot open a station page", async ({ newDevice }) => {
@@ -84,12 +85,12 @@ test("a device that never joined cannot open a station page", async ({ newDevice
   const stranger = await newDevice();
   await stranger.goto(`/session/${code}/player`);
 
-  await expect(stranger.getByRole("heading", { name: "This device has not joined" })).toBeVisible();
+  await expect(stranger.getByRole("heading", { name: "هذا الجهاز غير مسجل" })).toBeVisible();
   await expect(stranger.getByTestId("join-code")).toHaveCount(0);
 
   // An address naming no seat is turned away the same way.
   await stranger.goto(`/session/${code}/referee`);
-  await expect(stranger.getByRole("heading", { name: "This device has not joined" })).toBeVisible();
+  await expect(stranger.getByRole("heading", { name: "هذا الجهاز غير مسجل" })).toBeVisible();
 });
 
 test("simultaneous joins into an empty quiz station seat exactly two devices", async ({ request }) => {
@@ -122,7 +123,7 @@ test("the same device joining concurrently takes one seat", async ({ request }) 
 });
 
 test("a seat that nobody connected to is reclaimed only after the abandon period", async ({ request }) => {
-  const { code, token } = await createSessionByApi(request, "budget");
+  const { code, token } = await createSessionByApi(request, "million");
   const first = await joinByApi(request, code, "Slow");
 
   // A fresh join whose phone has not connected yet is never evicted.
@@ -136,10 +137,10 @@ test("a seat that nobody connected to is reclaimed only after the abandon period
 
 test("an old seat is kept while its phone is connected", async ({ newDevice, request }) => {
   const display = await newDevice();
-  const code = await createSession(display, "budget");
+  const code = await createSession(display, "million");
   const player = await newDevice();
   await join(player, code, "Amira");
-  await expect(display.getByTestId("seat-status")).toHaveText(["Connected", "Connected"]);
+  await expect(display.getByTestId("seat-status")).toHaveText(["متصل", "متصل"]);
   await ageSeat((await player.evaluate((key) => localStorage.getItem(key), tokenKey(code, "player")))!);
 
   expect((await joinByApi(request, code, "Bilal")).status).toBe(409);
@@ -167,7 +168,7 @@ test("the join endpoint refuses malformed requests", async ({ request }) => {
 test("a display cannot take a player seat and ready needs a seat", async ({ request }) => {
   const { code, token } = await createSessionByApi(request);
 
-  const response = await request.post("/api/join", { data: { code, name: "Display", token } });
+  const response = await request.post("/api/join", { data: { code, name: "الشاشة", token } });
   expect(response.status()).toBe(409);
   expect((await request.post("/api/ready", { headers: bearer(token) })).status()).toBe(409);
   expect((await request.post("/api/ready", { headers: bearer("forged") })).status()).toBe(401);
@@ -186,12 +187,12 @@ test("a device turned away from a seat can join it afterwards", async ({ newDevi
   await device.goto(`/session/${code}/player`);
 
   // Navigate inside the app, as a guest would, so the earlier page is still in memory.
-  await device.getByRole("link", { name: "Join with a code" }).click();
-  await device.getByLabel("Join code").fill(code);
-  await device.getByRole("button", { name: "Continue" }).click();
-  await device.getByLabel("Your name").fill("Amira");
-  await device.getByRole("button", { name: "Join" }).click();
+  await device.getByRole("link", { name: "الانضمام برمز" }).click();
+  await device.getByLabel("رمز الانضمام").fill(code);
+  await device.getByRole("button", { name: "متابعة" }).click();
+  await device.getByLabel("اسمك").fill("Amira");
+  await device.getByRole("button", { name: "انضمام" }).click();
 
-  await expect(device.getByRole("heading", { name: "Player 1" })).toBeVisible();
-  await expect(device.getByRole("status")).toHaveText("Connected");
+  await expect(device.getByRole("heading", { name: "اللاعب الأول" })).toBeVisible();
+  await expect(device.getByRole("status")).toHaveText("متصل");
 });

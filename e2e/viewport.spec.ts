@@ -21,11 +21,11 @@ for (const [name, viewport] of Object.entries(viewports)) {
     };
 
     await player.goto("/");
-    await expect(player.getByRole("button", { name: "Continue" })).toBeVisible();
+    await expect(player.getByRole("button", { name: "متابعة" })).toBeVisible();
     await expectNoOverflow("home");
 
     await submitJoin(player, code, "W".repeat(30));
-    await expect(player.getByText("You are in as")).toBeVisible();
+    await expect(player.getByText("أنت مسجل باسم")).toBeVisible();
     await expect(readyButton(player)).toBeInViewport();
     await expect(player.getByRole("status")).toBeInViewport();
     await expectNoOverflow("player");
@@ -36,13 +36,13 @@ test("the idle quiz display puts the QR code and leaderboard side by side, and s
   const display = await newDevice();
   await display.setViewportSize({ width: 1920, height: 1080 });
   await createSession(display, "quiz");
-  const qr = display.getByRole("img", { name: "QR code to join" });
-  const leaderboard = display.getByRole("heading", { name: "Event leaderboard" });
+  const qr = display.getByRole("img", { name: "رمز QR للانضمام" });
+  const leaderboard = display.getByRole("heading", { name: "ترتيب المشاركين" });
   await expect(qr).toBeVisible();
   await expect(leaderboard).toBeVisible();
 
   const [qrBox, boardBox] = await Promise.all([qr.boundingBox(), leaderboard.boundingBox()]);
-  expect(qrBox!.x + qrBox!.width).toBeLessThanOrEqual(boardBox!.x);
+  expect(boardBox!.x + boardBox!.width).toBeLessThanOrEqual(qrBox!.x);
   await testInfo.attach("display idle", { body: await display.screenshot(), contentType: "image/png" });
 
   await display.setViewportSize({ width: 390, height: 844 });

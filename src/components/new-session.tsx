@@ -29,7 +29,7 @@ export function NewSession() {
     <>
       {gameTypes.map((gameType) => (
         <button key={gameType} type="button" disabled={creating} onClick={() => create(gameType)}>
-          New {gameLabels[gameType].toLowerCase()} session
+          {gameLabels[gameType]}
         </button>
       ))}
       {error && <p role="alert">{error}</p>}

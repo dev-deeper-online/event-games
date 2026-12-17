@@ -1,13 +1,17 @@
 /** The quiz state machine. The server owns it; `now` is always the server's clock, passed in so tests can set it. */
 import { randomInt, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
-import content from "../../content/quiz.json";
+import settings from "../../content/quiz.json";
+import questionBanks from "../../content/sc-johnson-question-banks.json";
 import { contentCheck } from "./content";
 import { db, lockSession, releaseSeats, transaction } from "./db";
 import { isPlayer, playerSlots, type PlayerRole, type Role } from "./protocol/roles";
 import type { Outcome, Snapshot, StopReason } from "./protocol/snapshot";
 import type { Refusal } from "./refusal";
 import type { Device } from "./sessions";
+
+const content = { ...settings, questions: questionBanks.quiz };
+export { content as quizContent };
 
 /** Throws when the content file would produce a broken match. Runs on import, so a mistake fails the build. */
 export function checkContent({

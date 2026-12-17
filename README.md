@@ -1,7 +1,7 @@
 # Event games
 
-A live quiz game and a budget allocation game with a shared display and player tablets or phones.
-The product spec is [issue #1](https://github.com/dev-deeper-online/event-games/issues/1).
+A live two-player quiz and a single-player Million Challenge with a shared display and player tablets or phones.
+The SC Johnson event spec is [issue #22](https://github.com/dev-deeper-online/event-games/issues/22).
 
 ## Run it locally
 
@@ -19,20 +19,22 @@ Open `/new` on the screen that will be the display to start a session. The idle 
 gives them a free slot, and they press Ready. When every slot is Ready, a countdown runs on every device and
 the round starts. When a round ends the slots are freed, so the next guests can scan the same display.
 
-## Quiz content
+## Questions and game settings
 
-`content/quiz.json` holds the questions and the tunable numbers:
+`content/sc-johnson-question-banks.json` holds both question banks. Each question has a unique
+`prompt`, at least two `choices`, and an `answer` index counting from zero.
+
+`content/quiz.json` holds the quiz settings:
 
 - `questionsPerMatch`: how many questions each match draws, at random and without repeats.
 - `pauseSeconds`: the wait between a question closing and the next one opening.
 - `disconnectGraceSeconds`: how long the server waits after either player misses a check-in.
 - `scoring`: a correct answer earns `start` points, minus `lostPerSecond` for each second
   since the question opened, never less than `floor`.
-- `questions`: each has a unique `prompt`, at least two `choices`, and `answer`,
-  the position of the correct choice counting from 0.
 
-A mistake in the file fails the build with a message that names it. A change takes effect on the
-next deploy; a match already running keeps the questions it drew.
+`content/million.json` holds the number of questions per round, the prize for each question position,
+and the countdown and pause timings. Changes take effect on deploy. A running round keeps the questions
+it drew and the prizes it started with.
 
 ## Checks
 
@@ -60,19 +62,17 @@ CI runs all of these on every push and reads the key from the `ABLY_API_KEY` rep
   kept in the browser, so a reload keeps its seat. The joining browser creates the token,
   so a join can safely be retried when the reply is lost.
 - Postgres is the source of truth. After a change commits, the server publishes a `changed`
-  message on Ably, and subscribed devices fetch a new snapshot. Budget confirmations use
-  the event-wide budget channel. Other changes use the session's channel.
-  Devices also fetch one on every connect and reconnect.
-- Ably presence shows which devices are connected to each session. Budget devices also listen
-  for event-wide result changes, and quiz displays listen for event-wide leaderboard changes.
+  message on the session's Ably channel. Devices fetch a new snapshot on changes and on every
+  connect and reconnect.
+- Ably presence shows which devices are connected to each session. Quiz displays also listen
+  for event-wide leaderboard changes.
   Only the server publishes.
 
-## How budget results work
+## How Million Challenge works
 
-The deployment's database holds one event's rounds. The result compares each product's share
-with its average share across confirmed rounds in all budget sessions. Each round contributes
-equally using its saved budget and product names. A product absent from a round contributes zero
-for that round. Confirming a round refreshes results on connected budget devices.
+A round draws five distinct questions at random. Each correct answer adds its prize to the total.
+A wrong answer adds zero and the round continues. The maximum total is 1,000,000. The display and
+player see the same running total and final prize. Once the round ends, the display can accept another guest.
 
 ## How a quiz match works
 
@@ -88,12 +88,10 @@ for that round. Confirming a round refreshes results on connected budget devices
 - The leaderboard ranks both players from every completed quiz match across sessions. Equal scores
   share a rank, and everyone tied at the last place appears. Its size is `leaderboardSize` in `content/quiz.json` (default 10).
 - `countdownSeconds` (default 3) is the countdown before a round; `abandonSeconds` (default 60) is how long a seat
-  that is not Ready and not connected is kept before another guest may take it. `content/budget.json` has both too.
+  that is not Ready and not connected is kept before another guest may take it. `content/million.json` has both too.
 
 Known limits:
 
 - Two taps that reach the server within a few milliseconds of each other may be accepted in either order.
 
-- A player slot stays taken for the life of the session. If a tablet is lost or its browser data
-  is cleared, start a new session.
 - Starting a session needs no sign-in: anyone who knows the address can create one.
