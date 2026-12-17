@@ -3,7 +3,7 @@
 export const gameTypes = ["quiz", "million"] as const;
 export type GameType = (typeof gameTypes)[number];
 
-export const gameLabels: Record<GameType, string> = { quiz: "تحدي المعلومات", million: "تحدي المليون" };
+export const gameLabels: Record<GameType, string> = { quiz: "خبير السوق", million: "تحدي المليون" };
 
 export type PlayerRole = "player1" | "player2";
 

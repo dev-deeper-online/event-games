@@ -1,31 +1,26 @@
-import { bearer, createSession, createSessionByApi, expect, join, joinByApi, seatStatus, test } from "./station";
+import { bearer, createSession, createSessionByApi, expect, join, joinByApi, test } from "./station";
+import { presentDeviceIds } from "../src/lib/ably";
 
 test("two sessions running at once keep their own state", async ({ newDevice }) => {
   const quizDisplay = await newDevice();
-  const quiz = await createSession(quizDisplay, "quiz");
-  const millionDisplay = await newDevice();
-  const million = await createSession(millionDisplay, "million");
-
-  // Ably protocol actions 14 and 15 carry presence and channel messages; the rest is housekeeping.
-  const updates: string[] = [];
+  // Focus on session messages, since the display also gets its own presence and event leaderboard updates.
+  const sessionMessages: string[] = [];
   quizDisplay.on("websocket", (socket) =>
     socket.on("framereceived", ({ payload }) => {
-      if ([14, 15].includes(JSON.parse(String(payload)).action)) updates.push(String(payload));
+      const { action, channel } = JSON.parse(String(payload));
+      if (action === 15 && channel?.startsWith("session:")) sessionMessages.push(channel);
     }),
   );
-  await quizDisplay.reload();
-  await expect(seatStatus(quizDisplay, "الشاشة")).toHaveText("متصل");
-  const before = updates.length;
+  const quiz = await createSession(quizDisplay, "quiz");
+  const million = await createSession(await newDevice(), "million");
+  await expect.poll(async () => (await presentDeviceIds(quiz)).size).toBe(1);
 
   await join(await newDevice(), million, "Amira");
-  await expect(seatStatus(millionDisplay, "اللاعب الأول")).toHaveText("متصل");
-  expect(updates.slice(before)).toEqual([]);
-
-  // A change in the quiz session proves its display was listening, so the silence above means something.
   await join(await newDevice(), quiz, "Bilal");
-  await expect(seatStatus(quizDisplay, "اللاعب الأول")).toHaveText("متصل");
-  await expect(seatStatus(quizDisplay, "اللاعب الثاني")).toHaveText("بانتظار الانضمام");
-  expect(updates.length).toBeGreaterThan(before);
+
+  await expect(quizDisplay.getByRole("list", { name: "المشاركون" })).toHaveText("Bilal");
+  await expect.poll(() => sessionMessages).toContain(`session:${quiz}`);
+  expect(sessionMessages).not.toContain(`session:${million}`);
 });
 
 test("a device's live-update credentials cover its own session only", async ({ request }) => {

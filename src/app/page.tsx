@@ -4,12 +4,12 @@ import { CodeForm } from "@/components/join-form";
 
 export default function Home() {
   return (
-    <main>
+    <main className="home-page">
       <EventBrand />
       <h1>انضم إلى إحدى المحطات</h1>
       <p>امسح رمز QR على الشاشة أو أدخل رمز الانضمام.</p>
       <CodeForm />
-      <Link href="/new">للمشرفين: ابدأ جلسة</Link>
+      <Link className="staff-link" href="/new">للمشرفين: ابدأ جلسة</Link>
     </main>
   );
 }

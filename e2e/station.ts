@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
 
-type Seat = "الشاشة" | "اللاعب الأول" | "اللاعب الثاني";
 
 type Fixtures = {
   /** A fresh browser, standing in for one physical device. */
@@ -26,9 +25,8 @@ export { expect };
 /** Staff open a new session on the device that becomes its display. Returns the join code. */
 export async function createSession(display: Page, game: "quiz" | "million") {
   await display.goto("/new");
-  await display.getByRole("button", { name: game === "quiz" ? "تحدي المعلومات" : "تحدي المليون" }).click();
+  await display.getByRole("button", { name: game === "quiz" ? "خبير السوق" : "تحدي المليون" }).click();
   await expect(display).toHaveURL(/\/session\/[A-Z0-9]{6}\/display$/);
-  await expect(display.getByRole("status")).toHaveText("متصل");
   return (await display.getByTestId("join-code").innerText()).trim();
 }
 
@@ -68,12 +66,6 @@ export async function submitJoin(page: Page, code: string, name: string) {
 export async function join(page: Page, code: string, name: string) {
   await submitJoin(page, code, name);
   await expect(page.getByText(`أنت مسجل باسم ${name}.`)).toBeVisible();
-  await expect(page.getByRole("status")).toHaveText("متصل");
 }
 
 export const readyButton = (page: Page) => page.getByRole("button", { name: "أنا جاهز", exact: true });
-
-/** One row of the connected-devices list on a display. */
-export function seatStatus(page: Page, seat: Seat) {
-  return page.getByRole("list", { name: "الأجهزة" }).getByRole("listitem").filter({ hasText: seat }).getByTestId("seat-status");
-}

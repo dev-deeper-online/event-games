@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "ألعاب الفعالية",
-  description: "تحدي المعلومات وتحدي المليون من SC Johnson والقمة",
+  description: "خبير السوق وتحدي المليون من SC Johnson والقمة",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -15,7 +15,6 @@ export function JoinPanel({ code }: { code: string }) {
 
   return (
     <section className="join-panel" aria-label="الانضمام">
-      <p className="eyebrow">امسح الرمز للعب</p>
       {qr && (
         // The markup comes from our own encoder, never from user input.
         <div className="qr" role="img" aria-label="رمز QR للانضمام" data-url={qr.url} dangerouslySetInnerHTML={{ __html: qr.svg }} />

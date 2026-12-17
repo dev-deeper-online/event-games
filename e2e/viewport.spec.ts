@@ -27,7 +27,7 @@ for (const [name, viewport] of Object.entries(viewports)) {
     await submitJoin(player, code, "W".repeat(30));
     await expect(player.getByText("أنت مسجل باسم")).toBeVisible();
     await expect(readyButton(player)).toBeInViewport();
-    await expect(player.getByRole("status")).toBeInViewport();
+    await expect(player.getByText("أنت مسجل باسم")).toBeInViewport();
     await expectNoOverflow("player");
   });
 }
@@ -37,7 +37,7 @@ test("the idle quiz display puts the QR code and leaderboard side by side, and s
   await display.setViewportSize({ width: 1920, height: 1080 });
   await createSession(display, "quiz");
   const qr = display.getByRole("img", { name: "رمز QR للانضمام" });
-  const leaderboard = display.getByRole("heading", { name: "ترتيب المشاركين" });
+  const leaderboard = display.getByRole("region", { name: "ترتيب المشاركين" });
   await expect(qr).toBeVisible();
   await expect(leaderboard).toBeVisible();
 

@@ -38,7 +38,7 @@ export function CodeForm() {
   );
 }
 
-export function JoinForm({ code: rawCode }: { code: string }) {
+export function JoinForm({ code: rawCode, isQuiz = false }: { code: string; isQuiz?: boolean }) {
   const code = normalizeCode(rawCode);
   const router = useRouter();
   const [error, setError] = useState("");
@@ -65,7 +65,7 @@ export function JoinForm({ code: rawCode }: { code: string }) {
 
   return (
     <form onSubmit={join}>
-      <h1>انضم إلى التحدي</h1>
+      {!isQuiz && <h1>انضم إلى التحدي</h1>}
       <label className="field">
         اسمك
         {/* The pattern refuses a name made of spaces only. */}

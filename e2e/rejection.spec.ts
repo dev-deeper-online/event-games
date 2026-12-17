@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { presentDeviceIds } from "../src/lib/ably";
 import { db } from "../src/lib/db";
 import { tokenKey } from "../src/lib/protocol/device";
 import {
@@ -10,7 +11,7 @@ const message = (page: import("@playwright/test").Page, text: string) => page.ge
 
 /** Makes a seat look like it was taken long ago. */
 const ageSeat = (token: string) =>
-  db.query("update devices set seated_at = now() - interval '1 hour' where token_hash = $1", [
+  db.query<{ id: string }>("update devices set seated_at = now() - interval '1 hour' where token_hash = $1 returning id", [
     createHash("sha256").update(token).digest("hex"),
   ]);
 
@@ -75,8 +76,7 @@ test("a join whose reply was lost can be retried for the same seat", async ({ ne
   await player.getByRole("button", { name: "انضمام" }).click();
 
   await expect(player.getByText("أنت مسجل باسم Amira.")).toBeVisible();
-  await expect(player.getByRole("heading", { name: "اللاعب الأول" })).toBeVisible();
-  await expect(player.getByRole("status")).toHaveText("متصل");
+  await expect(player.getByRole("img", { name: "خبير السوق" })).toBeVisible();
 });
 
 test("a device that never joined cannot open a station page", async ({ newDevice }) => {
@@ -140,8 +140,9 @@ test("an old seat is kept while its phone is connected", async ({ newDevice, req
   const code = await createSession(display, "million");
   const player = await newDevice();
   await join(player, code, "Amira");
-  await expect(display.getByTestId("seat-status")).toHaveText(["متصل", "متصل"]);
-  await ageSeat((await player.evaluate((key) => localStorage.getItem(key), tokenKey(code, "player")))!);
+  const token = await player.evaluate((key) => localStorage.getItem(key)!, tokenKey(code, "player"));
+  const { rows: [{ id }] } = await ageSeat(token);
+  await expect.poll(async () => [...await presentDeviceIds(code)]).toContain(id);
 
   expect((await joinByApi(request, code, "Bilal")).status).toBe(409);
 });
@@ -193,6 +194,5 @@ test("a device turned away from a seat can join it afterwards", async ({ newDevi
   await device.getByLabel("اسمك").fill("Amira");
   await device.getByRole("button", { name: "انضمام" }).click();
 
-  await expect(device.getByRole("heading", { name: "اللاعب الأول" })).toBeVisible();
-  await expect(device.getByRole("status")).toHaveText("متصل");
+  await expect(device.getByRole("img", { name: "خبير السوق" })).toBeVisible();
 });

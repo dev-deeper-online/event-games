@@ -38,8 +38,8 @@ export function StopMatch({ matchId, send }: { matchId: string; send: Send }) {
 
 type Played = Extract<Match, { result: unknown }>;
 
-const lastQuestion = ({ players, result }: Played) =>
-  result.scorer ? `${players[result.scorer].name} يحصل على ${result.points} نقطة` : "لا نقاط هذه المرة";
+const lastQuestion = ({ players, result }: Played, publicView: boolean) =>
+  result.scorer ? (publicView ? `${players[result.scorer].name} يحصل على ${result.points} نقطة` : `إجابة صحيحة — ${result.points} نقطة`) : "لا نقاط هذه المرة";
 
 /** Every answer to the question so far, wrong or scoring. The choice itself is never part of it. */
 function Outcomes({ match }: { match: ShownMatch }) {
@@ -47,22 +47,18 @@ function Outcomes({ match }: { match: ShownMatch }) {
   return (
     <ul className="outcomes" aria-label="الإجابات">
       {match.outcomes.map((outcome) => (
-        <li key={outcome.id} data-kind={outcome.kind}>
-          {outcome.kind === "wrong"
-            ? `${match.players[outcome.player].name} أجاب إجابة خاطئة`
-            : `${match.players[outcome.player].name} يحصل على ${outcome.points} نقطة`}
-        </li>
+        <li key={outcome.id} data-kind={outcome.kind}>{outcome.kind === "wrong" ? `${match.players[outcome.player].name} أجاب إجابة خاطئة` : `${match.players[outcome.player].name} يحصل على ${outcome.points} نقطة`}</li>
       ))}
     </ul>
   );
 }
 
-function Scores({ players }: { players: Match["players"] }) {
+function Scores({ players, role }: { players: Match["players"]; role: Role }) {
   return (
     <ul className="rows" aria-label="النتائج">
-      {playerSlots.quiz.map((player) => (
+      {playerSlots.quiz.filter((player) => player === role).map((player) => (
         <li key={player}>
-          <span><bdi>{players[player].name}</bdi></span>
+          <span>النقاط</span>
           <strong className="numeric">{players[player].score}</strong>
         </li>
       ))}
@@ -76,7 +72,7 @@ export function QuizMatch({ match, role, send }: { match: Match; role: Role; sen
     return (
       <section className="match">
         <p className="eyebrow">استعدوا</p>
-        <h2><bdi>{match.players.player1.name}</bdi> ضد <bdi>{match.players.player2.name}</bdi></h2>
+        <h2>استعد للسؤال الأول</h2>
         <Countdown startsInMs={match.startsInMs} />
       </section>
     );
@@ -85,14 +81,15 @@ export function QuizMatch({ match, role, send }: { match: Match; role: Role; sen
     return (
       <section className="match">
         <h2>انتهت المباراة</h2>
-        <p className="result">نتيجة السؤال الأخير: {lastQuestion(match)}</p>
-        <Scores players={match.players} />
+        <p className="result">نتيجة السؤال الأخير: {lastQuestion(match, role === "display")}</p>
+        {isPlayer(role) && <Scores players={match.players} role={role} />}
       </section>
     );
   }
 
   const { question } = match;
   const player = isPlayer(role);
+  const answeredWrong = player && match.outcomes.some((outcome) => outcome.player === role && outcome.kind === "wrong");
   return (
     <section className="match">
       <p className="eyebrow">
@@ -109,13 +106,15 @@ export function QuizMatch({ match, role, send }: { match: Match; role: Role; sen
           ))}
         </ol>
       )}
-      <Outcomes match={match} />
-      {match.phase === "closed" ? (
-        !match.result.scorer && <p className="result">لا نقاط هذه المرة</p>
-      ) : (
-        player && !match.canAnswer && <p role="status">إجابة غير صحيحة. انتظر السؤال التالي.</p>
+      {!player && <Outcomes match={match} />}
+      {match.phase === "closed" && !player && !match.result.scorer && <p className="result">لا نقاط هذه المرة</p>}
+      {answeredWrong && (
+        <div className="answer-feedback" role="status">
+          <strong>إجابة غير صحيحة</strong>
+          <span>انتظر السؤال التالي.</span>
+        </div>
       )}
-      <Scores players={match.players} />
+      {player && <Scores players={match.players} role={role} />}
     </section>
   );
 }
@@ -127,7 +126,7 @@ function Choices({ match, send }: { match: ShownMatch; send: Send }) {
 
   return (
     <>
-      <div className="choices" role="group" aria-label="الخيارات">
+      <div className="choices quiz-choices" role="group" aria-label="الخيارات">
         {match.question.choices.map((choice, index) => (
           <button
             key={index}
@@ -147,27 +146,23 @@ function Choices({ match, send }: { match: ShownMatch; send: Send }) {
 
 export function QuizLeaderboard({ entries }: { entries: LeaderboardEntry[] }) {
   return (
-    <section aria-labelledby="leaderboard-heading">
-      <h2 id="leaderboard-heading">ترتيب المشاركين</h2>
+    <section aria-label="ترتيب المشاركين">
       {entries.length ? (
-        <table className="leaderboard" aria-labelledby="leaderboard-heading">
-          <thead>
-            <tr>
-              <th scope="col">الترتيب</th>
-              <th scope="col">المشارك</th>
-              <th scope="col">النقاط</th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map(({ id, name, rank, score }) => (
-              <tr key={id}>
-                <td className="rank numeric" data-rank={rank}>{rank}</td>
-                <td><bdi>{name}</bdi></td>
-                <td className="numeric">{score}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ol className="leaderboard" aria-label="ترتيب المشاركين">
+          {entries.map(({ id, name, rank, score }) => (
+            <li key={id} data-rank={rank}>
+              <span className="leaderboard-rank">
+                {rank <= 3 ? (
+                  <svg viewBox="0 0 24 24" role="img" aria-label={`المركز ${rank}`}>
+                    <path fill="currentColor" d="M2 6l5.5 4L12 3l4.5 7L22 6l-2.5 11h-15L2 6zm3 13h14v2H5z" />
+                  </svg>
+                ) : rank}
+              </span>
+              <bdi>{name}</bdi>
+              <strong className="leaderboard-score numeric">{score}</strong>
+            </li>
+          ))}
+        </ol>
       ) : (
         <p>لا توجد مباريات مكتملة بعد.</p>
       )}

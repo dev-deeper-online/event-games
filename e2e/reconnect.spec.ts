@@ -1,4 +1,7 @@
-import { createSession, expect, join, readyButton, seatStatus, test } from "./station";
+import { presentDeviceIds } from "../src/lib/ably";
+import { tokenKey } from "../src/lib/protocol/device";
+import type { Snapshot } from "../src/lib/protocol/snapshot";
+import { createSession, expect, join, readyButton, snapshotByApi, test } from "./station";
 
 test("a reloaded device shows the current state without joining again", async ({ newDevice }) => {
   const display = await newDevice();
@@ -8,46 +11,44 @@ test("a reloaded device shows the current state without joining again", async ({
   await readyButton(player).click();
 
   await display.reload();
-  await expect(display.getByRole("status")).toHaveText("متصل");
-  await expect(seatStatus(display, "اللاعب الأول")).toHaveText("متصل");
-  await expect(display.getByTestId("seat-ready")).toHaveCount(1);
+  await expect(display.getByRole("list", { name: "المشاركون" })).toHaveText("Amira");
 
   await player.reload();
-  await expect(player.getByRole("heading", { name: "اللاعب الأول" })).toBeVisible();
-  await expect(player.getByRole("status")).toHaveText("متصل");
+  await expect(player.getByRole("img", { name: "خبير السوق" })).toBeVisible();
   await expect(player.getByText("بانتظار اللاعب الآخر.")).toBeVisible();
 });
 
 test("a device that lost its connection catches up when it returns", async ({ newDevice }) => {
   const display = await newDevice();
   const code = await createSession(display, "quiz");
+  const participants = display.getByRole("list", { name: "المشاركون" });
 
   await display.context().setOffline(true);
-  await expect(display.getByRole("status")).toHaveText("إعادة الاتصال…");
-  // Offline, it cannot know who else is still there.
-  await expect(seatStatus(display, "الشاشة")).toHaveText("جارٍ التحقق…");
-
   await join(await newDevice(), code, "Bilal");
-  await expect(seatStatus(display, "اللاعب الأول")).toHaveText("بانتظار الانضمام");
+  await expect(participants).toHaveCount(0);
 
-  const snapshot = display.waitForResponse((response) => response.url().endsWith("/api/snapshot") && response.ok());
   await display.context().setOffline(false);
-  await snapshot;
-  await expect(display.getByRole("status")).toHaveText("متصل");
-  await expect(seatStatus(display, "الشاشة")).toHaveText("متصل");
-  await expect(seatStatus(display, "اللاعب الأول")).toHaveText("متصل");
+  await expect(participants).toHaveText("Bilal");
 });
 
-test("the display marks a player whose connection drops, and again when it returns", async ({ newDevice }) => {
+test("a player's presence returns when they reopen the session without joining again", async ({ newDevice, request }) => {
   const display = await newDevice();
   const code = await createSession(display, "quiz");
   const player = await newDevice();
   await join(player, code, "Amira");
+  const displayToken = await display.evaluate((key) => localStorage.getItem(key)!, tokenKey(code, "display"));
+  const snapshot: Snapshot = await snapshotByApi(request, displayToken);
+  const playerId = snapshot.seats.find((seat) => seat.role === "player1")?.deviceIds[0];
+  expect(playerId).toBeDefined();
 
-  await player.context().setOffline(true);
-  // Ably may keep a silently dropped device present for about 15s before reporting it gone.
-  await expect(seatStatus(display, "اللاعب الأول")).toHaveText("غير متصل", { timeout: 45_000 });
+  const connected = () => expect.poll(async () => [...await presentDeviceIds(code)], { timeout: 45_000 });
+  await connected().toContain(playerId);
 
-  await player.context().setOffline(false);
-  await expect(seatStatus(display, "اللاعب الأول")).toHaveText("متصل");
+  const sessionUrl = player.url();
+  await player.goto("about:blank");
+  await connected().not.toContain(playerId);
+
+  await player.goto(sessionUrl);
+  await expect(player.getByText("أنت مسجل باسم Amira.")).toBeVisible();
+  await connected().toContain(playerId);
 });
