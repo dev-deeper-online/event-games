@@ -72,8 +72,12 @@ button:disabled { opacity:.58; cursor:default; }
 .qr svg { display:block; width:100%; height:auto; }
 .join-panel a { direction:ltr; max-width:100%; overflow-wrap:anywhere; color:white; font-size:.85rem; }
 .event-brand { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.3rem .5rem; }
-.event-brand img { display:block; width:min(36%,13rem); height:auto; max-height:5rem; object-fit:contain; }
-.event-brand img:last-child { width:min(30%,10rem); }
+.event-brand > img { display:block; width:min(36%,13rem); height:auto; max-height:5rem; object-fit:contain; }
+.event-brand > img:last-child { width:min(30%,10rem); }
+.event-brand[data-has-artwork] { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr); gap:clamp(.5rem,2vw,1rem); }
+.event-brand[data-has-artwork] > img { width:min(100%,14rem); max-height:none; }
+.event-brand[data-has-artwork] > img:last-child { width:min(100%,11rem); justify-self:end; }
+.event-brand[data-has-artwork] > .game-artwork { width:min(100%,17rem); }
 .idle { display:grid; grid-template-columns:minmax(14rem,.7fr) minmax(0,1.3fr); align-items:start; }
 .idle .join-panel { grid-row:span 2; }
 .idle:has(> .join-panel:only-child) { grid-template-columns: minmax(0, 34rem); justify-content:center; }
@@ -119,11 +123,12 @@ button:disabled { opacity:.58; cursor:default; }
  body { background-attachment:scroll; background-position:center top; background-size:auto max(100dvh, 900px); }
  .idle { grid-template-columns:1fr; }
  .idle .join-panel, .idle > .leaderboard-empty { grid-row:auto; }
- .event-brand img { max-height:3.5rem; }
+ .event-brand > img { max-height:3.5rem; }
 }
 @media (max-width:900px) and (max-height:500px) {
  .game-artwork, .game-artwork[data-display] { width:min(38vw,12rem); }
  .game-artwork[data-game="million"] { width:min(38vw,8rem); }
+ .event-brand[data-has-artwork] > .game-artwork { width:min(100%,7rem); }
  main:has(> .event-brand + .game-artwork) { gap:.5rem; padding-block:.4rem; }
  main:has(> .event-brand + .game-artwork) .lobby { gap:.5rem; padding:.7rem; }
 }

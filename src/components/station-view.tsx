@@ -34,13 +34,15 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
   const running = round !== null && round.phase !== "complete";
   const waiting = !display && round === null;
   const replay = role === "guest" && !waiting ? <PlayAgain snapshot={snapshot} send={send} /> : null;
+  const artworkInHeader = display && gameType === "million";
+  const artwork = <GameArtwork gameType={gameType} display={display} inBrandHeader={artworkInHeader} />;
+  const header = artworkInHeader ? <EventBrand>{artwork}</EventBrand> : <><EventBrand />{artwork}</>;
 
-  if (display && stopNotice) return <section className="match" role="status"><EventBrand /><GameArtwork gameType={gameType} display /><h1>انتهت الجولة</h1>
+  if (display && stopNotice) return <section className="match" role="status">{header}<h1>انتهت الجولة</h1>
     <p>{stopNotice.reason === "display" ? "أوقف المشرف الجولة." : "انقطع اتصال أحد اللاعبين."}</p></section>;
 
   return <>
-    <EventBrand />
-    <GameArtwork gameType={gameType} display={display} />
+    {header}
     {display && <Participants snapshot={snapshot} />}
     {gameType === "quiz" && match && <QuizMatch match={match} role={role} send={send} />}
     {gameType === "quiz" && display && match && match.phase !== "complete" && <StopMatch key={match.id} matchId={match.id} send={send} />}
