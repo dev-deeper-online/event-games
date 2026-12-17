@@ -86,10 +86,7 @@ button:disabled { opacity:.58; cursor:default; }
 .prize-step { text-align:center; padding:.7rem .35rem; border-radius:.75rem; border:1px solid var(--border); background:#111116d9; color:#ddd; font-size:.84rem; }
 .prize-step[aria-current=step] { background:#e11b30; color:white; border-color:#ff6974; }
 .leaderboard { display:flex; flex-direction:column; list-style:none; gap:.75rem; }
-.leaderboard li { --leaderboard-rank-width:3.5rem; display:grid; grid-template-columns:var(--leaderboard-rank-width) minmax(0,1fr) auto; gap:1rem; align-items:center; padding:.75rem 1rem; border:1px solid var(--border); border-radius:.9rem; background:#16151acc; font-size:1.2rem; overflow-wrap:anywhere; }
-.leaderboard[data-game="quiz"] li { grid-template-columns:minmax(0,1fr) var(--leaderboard-rank-width); }
-.leaderboard[data-game="quiz"] .leaderboard-rank { order:1; }
-.leaderboard[data-game="quiz"] bdi { text-align:right; }
+.leaderboard li { display:grid; grid-template-columns:3.5rem minmax(0,1fr) auto; gap:1rem; align-items:center; padding:.75rem 1rem; border:1px solid var(--border); border-radius:.9rem; background:#16151acc; font-size:1.2rem; overflow-wrap:anywhere; }
 .leaderboard-rank { display:grid; place-items:center; color:var(--medal, var(--muted)); font-weight:700; }
 .leaderboard-rank svg { width:clamp(1.5rem, 5vw, 2.25rem); }
 .leaderboard li[data-rank="1"] { --medal:#ffd45b; }
@@ -181,7 +178,7 @@ main.wide:has(> .idle) {
 .idle > .leaderboard-empty { align-self:stretch; min-height:0; }
 .idle .leaderboard { gap:clamp(.2rem,.65dvh,.45rem); }
 .idle .leaderboard li {
-  --leaderboard-rank-width:1.4em;
+  grid-template-columns:1.4em minmax(0,1fr) auto;
   gap:.5em;
   padding:clamp(.18rem,.65dvh,.45rem) .6rem;
   border-radius:.6rem;
@@ -191,6 +188,15 @@ main.wide:has(> .idle) {
 .idle .leaderboard li bdi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .idle .leaderboard-rank svg { width:1.2em; }
 .idle .leaderboard-score { font-size:clamp(.9rem,2.3dvh,1.2rem); }
+.leaderboard[data-game="quiz"] li {
+  grid-template-columns:1.4em minmax(0,1fr);
+  gap:.4em;
+  border:0;
+  background:none;
+  font-size:1.125rem;
+}
+.leaderboard[data-game="quiz"] .leaderboard-rank svg { width:1em; }
+.leaderboard[data-game="quiz"] bdi { text-align:right; }
 
 @media (max-height:540px) and (orientation:landscape) {
   .idle .leaderboard { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
