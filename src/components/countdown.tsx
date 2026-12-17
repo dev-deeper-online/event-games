@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 /** Counts down to a moment the server chose. Each snapshot restarts it from the time the server says is left. */
-export function Countdown({ startsInMs }: { startsInMs: number }) {
+export function Countdown({ startsInMs, compact = false }: { startsInMs: number; compact?: boolean }) {
   const [seconds, setSeconds] = useState(Math.ceil(startsInMs / 1000));
 
   useEffect(() => {
@@ -13,8 +13,10 @@ export function Countdown({ startsInMs }: { startsInMs: number }) {
   }, [startsInMs]);
 
   return (
-    <p className="countdown" data-testid="countdown" aria-live="polite">
+    <p className={compact ? "question-timer" : "countdown"} data-testid="countdown" aria-live={compact ? "off" : "polite"}>
+      {compact && "الوقت المتبقي "}
       {seconds}
+      {compact && " ثانية"}
     </p>
   );
 }

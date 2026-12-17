@@ -9,8 +9,6 @@ import type { Snapshot } from "./protocol/snapshot";
 
 export type Station = {
   snapshot: Snapshot | null;
-  /** Ids of the devices connected to the live channel, or null until Ably has reported them. */
-  present: ReadonlySet<string> | null;
   connection: "connecting" | "connected" | "reconnecting" | "failed";
   /** True when this browser holds no valid token for the seat. */
   rejected: boolean;
@@ -19,9 +17,9 @@ export type Station = {
 /** Sends a command as this device, then catches up whether or not it was accepted. */
 export type Send = (url: string, body: unknown) => Promise<void>;
 
-const initial: Station = { snapshot: null, present: null, connection: "connecting", rejected: false };
+const initial: Station = { snapshot: null, connection: "connecting", rejected: false };
 
-/** Keeps one device's view of its session current: snapshot on join and reconnect, then on every change. */
+/** Quiz subscribes to group changes. Million only needs HTTP commands and phase timers. */
 export function useStation(code: string, role: StationRole): Station & { send: Send } {
   const [station, setStation] = useState(initial);
   const refreshNow = useRef<() => Promise<void>>(async () => {});
@@ -60,7 +58,8 @@ export function useStation(code: string, role: StationRole): Station & { send: S
         const snapshot: Snapshot = await response.json();
         // Replies can arrive out of order; only the newest request may win.
         if (stopped || request !== latestRequest) return;
-        update({ snapshot });
+        if (snapshot.gameType === "quiz" && !realtime) connect();
+        update(snapshot.gameType === "million" ? { snapshot, connection: "connected" } : { snapshot });
         const eventChannel = eventChannelFor(snapshot);
         if (eventChannel && realtime && !watchingEventResults) {
           watchingEventResults = true;
@@ -74,13 +73,17 @@ export function useStation(code: string, role: StationRole): Station & { send: S
           snapshot.refreshInMs ?? Infinity,
           snapshot.match?.phase === "closed" ? snapshot.match.nextInMs : Infinity,
           snapshot.match?.phase === "countdown" ? snapshot.match.startsInMs : Infinity,
+          snapshot.match?.phase === "open" ? snapshot.match.closesInMs ?? Infinity : Infinity,
           snapshot.millionRound?.phase === "countdown" ? snapshot.millionRound.startsInMs : Infinity,
           snapshot.millionRound?.phase === "closed" ? snapshot.millionRound.nextInMs : Infinity,
           snapshot.stopNotice?.remainingMs ?? Infinity,
         );
-        if (Number.isFinite(nextRefresh)) refreshTimer = setTimeout(refresh, nextRefresh);
+        if (Number.isFinite(nextRefresh)) refreshTimer = setTimeout(refresh, Math.max(0, nextRefresh));
       } catch {
-        if (!stopped && request === latestRequest) refreshTimer = setTimeout(refresh, 2000);
+        if (!stopped && request === latestRequest) {
+          if (!realtime) update({ connection: "failed" });
+          refreshTimer = setTimeout(refresh, 2000);
+        }
       }
     };
 
@@ -109,35 +112,15 @@ export function useStation(code: string, role: StationRole): Station & { send: S
           update({ connection: "reconnecting" });
         }
       });
-      // Retried until it succeeds; after that Ably re-enters presence by itself on later reconnects.
-      const enter = () => {
-        if (!stopped) channel.presence.enter().catch(() => setTimeout(enter, 2000));
-      };
-      realtime.connection.once("connected", enter);
-
-      const syncPresence = async () => {
-        const members = await channel.presence.get();
-        if (!stopped) update({ present: new Set(members.map((member) => member.clientId)) });
-      };
-
       // A change committed before the channel attached, or during a gap Ably could not replay, sends no message.
       channel.on(["attached", "update"], () => void refresh());
 
-      // Both can reject while the connection is down; the reconnect delivers the same events again.
       channel.subscribe("changed", () => void refresh()).catch(console.error);
-      channel.presence
-        .subscribe(() => {
-          syncPresence().catch(console.error);
-          // A device that appears may be one the snapshot has not seen yet.
-          void refresh();
-        })
-        .catch(console.error);
     };
 
     const start = async () => {
       if (!token) return reject();
       refreshNow.current = refresh;
-      connect();
       await refresh();
     };
     void start();

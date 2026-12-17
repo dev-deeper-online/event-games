@@ -1,12 +1,10 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import type { PoolClient } from "pg";
-import { presentDeviceIds } from "./ably";
-import { abandonMs as millionAbandonMs, millionFor, millionRefreshInMs, startMillionRound } from "./million";
-import { db, isUniqueViolation, lockSession, transaction } from "./db";
-import { isPlayer, playerSlots, type GameType, type PlayerRole, type Role } from "./protocol/roles";
+import { millionFor, startMillionRound } from "./million";
+import { db, lockSession, transaction } from "./db";
+import { isPlayer, type GameType, type Role } from "./protocol/roles";
 import type { Snapshot } from "./protocol/snapshot";
 import { eventLeaderboard } from "./leaderboard";
-import { abandonMs as quizAbandonMs, matchRefreshInMs, quizFor, refreshMatchConnection, startMatchWith } from "./quiz";
+import { matchRefreshInMs, quizFor, refreshMatchConnection } from "./quiz";
 import type { Refusal } from "./refusal";
 
 // No 0, O, 1 or I: guests read these codes aloud and staff type them.
@@ -33,110 +31,46 @@ export async function createSession(gameType: GameType) {
   throw new Error("Could not find a free join code");
 }
 
-type Seat = { id: string; role: Role; name: string | null; token_hash: string; ready_at: Date | null; seated_at: Date | null };
+type Registration = { id: string; role: Role; name: string | null; ready_at: Date | null };
 
-const full: Refusal = { error: "This station is full. Wait for the next round.", status: 409 };
-
-/** Frees a seat nobody is using: not Ready, seated longer than the abandon period ago, and not connected. */
-async function reclaimAbandoned(client: PoolClient, code: string, seats: Seat[], abandonMs: number, now: number) {
-  const stale = seats.filter(
-    (seat) => isPlayer(seat.role) && !seat.ready_at && (!seat.seated_at || seat.seated_at.getTime() <= now - abandonMs),
+/** A browser can repeat a join with the same token, including after a lost response. */
+export async function joinSession(code: string, name: string, token: string): Promise<Refusal | { gameType: GameType }> {
+  const { rows: [session] } = await db.query<{ id: string; game_type: GameType }>(
+    "select id, game_type from sessions where code = $1",
+    [code],
   );
-  if (!stale.length) return undefined;
-  // A network call under the session lock, but only when the station is full and a seat has sat idle.
-  // An unverified presence read counts as present, so a seat is never taken from a phone that may be live.
-  const present = await presentDeviceIds(code).catch(() => null);
-  if (!present) return undefined;
-  const abandoned = stale.find((seat) => !present.has(seat.id));
-  if (!abandoned) return undefined;
-  await client.query("update devices set role = 'guest' where id = $1", [abandoned.id]);
-  return abandoned.role as PlayerRole;
+  if (!session) return { error: "No session uses that code.", status: 404 };
+
+  const { rowCount } = await db.query(
+    `insert into devices (session_id, role, token_hash, name, seated_at)
+     values ($1, 'player', $2, $3, now())
+     on conflict (token_hash) do update set
+       name = excluded.name,
+       role = case when devices.role = 'guest' then 'player' else devices.role end,
+       ready_at = case when devices.role = 'guest' then null else devices.ready_at end,
+       seated_at = case when devices.role = 'guest' then excluded.seated_at else devices.seated_at end
+     where devices.session_id = excluded.session_id and devices.role <> 'display'`,
+    [session.id, hash(token), name],
+  );
+  if (!rowCount) return { error: "That device token cannot join this session.", status: 409 };
+  return { gameType: session.game_type };
 }
 
-/**
- * Seats the device holding `token` in a free player slot. The device chooses the token, so it can repeat a
- * join whose reply was lost and get the same seat back, and a guest can use it to play again.
- */
-export async function joinSession(code: string, name: string, token: string, now = Date.now()): Promise<Refusal | null> {
-  try {
-    return await transaction(async (client): Promise<Refusal | null> => {
-      const { rows: [session] } = await client.query<{ id: string; game_type: GameType }>(
-        "select id, game_type from sessions where code = $1 for update",
-        [code],
-      );
-      if (!session) return { error: "No session uses that code.", status: 404 };
-      const { rows: seats } = await client.query<Seat>(
-        "select id, role, name, token_hash, ready_at, seated_at from devices where session_id = $1",
-        [session.id],
-      );
-      const mine = seats.find((seat) => seat.token_hash === hash(token));
-      if (mine?.role === "display") return { error: "The display cannot take a seat.", status: 409 };
-      if (mine && isPlayer(mine.role)) {
-        await client.query("update devices set name = $2 where id = $1", [mine.id, name]);
-        return null;
-      }
-
-      const taken = new Set(seats.map((seat) => seat.role));
-      const slot = playerSlots[session.game_type].find((candidate) => !taken.has(candidate))
-        ?? await reclaimAbandoned(client, code, seats, session.game_type === "quiz" ? quizAbandonMs() : millionAbandonMs(), now);
-      if (!slot) return full;
-
-      const seatedAt = new Date(now);
-      if (mine) {
-        await client.query(
-          "update devices set role = $2, name = $3, ready_at = null, seated_at = $4 where id = $1",
-          [mine.id, slot, name, seatedAt],
-        );
-      } else {
-        await client.query(
-          "insert into devices (session_id, role, token_hash, name, seated_at) values ($1, $2, $3, $4, $5)",
-          [session.id, slot, hash(token), name, seatedAt],
-        );
-      }
-      return null;
-    });
-  } catch (error) {
-    // The slot index and the unique token are backstops: the session lock should have made this impossible.
-    if (!isUniqueViolation(error)) throw error;
-    return { error: "Could not take a seat. Try again.", status: 409 };
-  }
-}
-
-/**
- * Marks the player Ready. The tap that completes the set starts the round in the same transaction, so taps
- * take turns and the last one always sees every other. Pressing Ready proves the phone is live; a phone that
- * vanishes later is stopped by the disconnect grace period.
- */
+/** Million starts on Ready. Quiz waits for the display to start all ready players together. */
 export async function markReady({ sessionId, deviceId, gameType }: Device, now: number): Promise<Refusal | null> {
-  try {
-    return await transaction(async (client): Promise<Refusal | null> => {
-      await lockSession(client, sessionId);
-      const { rows: seats } = await client.query<Seat>(
-        "select id, role, name, token_hash, ready_at, seated_at from devices where session_id = $1",
-        [sessionId],
-      );
-      const me = seats.find((seat) => seat.id === deviceId);
-      if (!me || !isPlayer(me.role)) return { error: "Take a seat before you press Ready.", status: 409 };
-      if (me.ready_at) return null;
-      await client.query("update devices set ready_at = $2 where id = $1", [deviceId, new Date(now)]);
-      me.ready_at = new Date(now);
+  return transaction(async (client) => {
+    if (gameType === "quiz") await lockSession(client, sessionId);
+    const { rows: [me] } = await client.query<Registration>(
+      "select id, role, name, ready_at from devices where id = $1 and session_id = $2 for update",
+      [deviceId, sessionId],
+    );
+    if (!me?.name || !isPlayer(me.role)) return { error: "Join the session before you press Ready.", status: 409 };
+    if (me.ready_at) return null;
 
-      const players = playerSlots[gameType].map((slot) => seats.find((seat) => seat.role === slot));
-      if (!players.every((player) => player?.ready_at)) return null;
-      if (gameType === "million") {
-        const [player] = players;
-        await startMillionRound(client, sessionId, player!.id, player!.name!, now);
-      } else {
-        const [player1, player2] = players.map((player) => ({ id: player!.id, name: player!.name! }));
-        await startMatchWith(client, sessionId, { player1, player2 }, now);
-      }
-      return null;
-    });
-  } catch (error) {
-    // Here only the one-running-round indexes can be violated.
-    if (!isUniqueViolation(error)) throw error;
-    return { error: "A round is already running.", status: 409 };
-  }
+    await client.query("update devices set ready_at = $2 where id = $1", [deviceId, new Date(now)]);
+    if (gameType === "million") await startMillionRound(client, sessionId, deviceId, me.name, now);
+    return null;
+  });
 }
 
 export type Device = { sessionId: string; deviceId: string; role: Role; code: string; gameType: GameType };
@@ -154,52 +88,45 @@ export async function authenticate(request: Request): Promise<Device | null> {
   return rows[0] ?? null;
 }
 
-const devicesOf = async (sessionId: string) =>
-  (
-    await db.query<{ id: string; role: Role; name: string | null; ready_at: Date | null }>(
-      "select id, role, name, ready_at from devices where session_id = $1",
-      [sessionId],
-    )
-  ).rows;
-
-export async function snapshotFor(
-  { sessionId, deviceId, role, code, gameType }: Device,
-  now = Date.now(),
-): Promise<Snapshot> {
-  const [devices, { match, stopNotice }, millionRound] = await Promise.all([
-    devicesOf(sessionId),
-    gameType === "quiz" ? quizFor(sessionId, role, deviceId, now) : { match: null, stopNotice: null },
-    gameType === "million" ? millionFor(sessionId, role, deviceId, now) : null,
-  ]);
-  const running: (typeof match | typeof millionRound) | null = match ?? millionRound;
-  const showLeaderboard = match?.phase === "complete" || (role === "display" && (!running || running.phase === "complete"));
+export async function snapshotFor(device: Device, now = Date.now()): Promise<Snapshot> {
+  const { sessionId, deviceId, code, gameType } = device;
+  const includeLobby = device.role === "display" && gameType === "quiz";
+  const { rows: devices } = await db.query<Registration>(
+    `select id, role, name, ready_at from devices where session_id = $1 and
+       (id = $2 or ($3 and role in ('player', 'player1', 'player2')))
+     order by seated_at, id`,
+    [sessionId, deviceId, includeLobby],
+  );
+  const me = devices.find((registration) => registration.id === deviceId);
+  const role = me?.role ?? device.role;
+  const { match, stopNotice } = gameType === "quiz"
+    ? await quizFor(sessionId, role, deviceId, now)
+    : { match: null, stopNotice: null };
+  const millionRound = gameType === "million" && role !== "display"
+    ? await millionFor(sessionId, role, deviceId, now)
+    : null;
+  const running = !!match && match.phase !== "complete";
+  const showLeaderboard = match?.phase === "complete" || (role === "display" && !running);
   const leaderboard = showLeaderboard ? await eventLeaderboard(gameType) : undefined;
-  const seats: Role[] = ["display", ...playerSlots[gameType]];
-  const me = devices.find((device) => device.id === deviceId);
+  const waitingForQuiz = gameType === "quiz" && (role === "display" || !!me?.ready_at);
+  const refreshInMs = running ? matchRefreshInMs() : waitingForQuiz ? 6000 : role === "display" ? 3000 : null;
+
   return {
     code,
     gameType,
     role,
     match,
     stopNotice,
-    refreshInMs: running && running.phase !== "complete" ? (gameType === "million" ? millionRefreshInMs() : matchRefreshInMs()) : null,
+    refreshInMs,
     leaderboard,
     millionRound,
     me: { name: me?.name ?? null, ready: !!me?.ready_at },
-    seats: seats.map((seat) => {
-      const holders = devices.filter((device) => device.role === seat);
-      return {
-        role: seat,
-        deviceIds: holders.map((device) => device.id),
-        name: holders[0]?.name ?? null,
-        ready: holders.some((device) => device.ready_at),
-      };
-    }),
+    seats: devices.map(({ id, role, name, ready_at }) => ({ role, deviceIds: [id], name, ready: !!ready_at })),
   };
 }
 
 export async function liveSnapshotFor(device: Device, now = Date.now(), { checkIn = true } = {}) {
-  const player = checkIn && isPlayer(device.role) ? device.role : undefined;
-  const stopped = device.gameType === "quiz" && await refreshMatchConnection(device.sessionId, now, player);
-  return { snapshot: await snapshotFor(device, now), stopped };
+  const player = checkIn && isPlayer(device.role) ? device.deviceId : undefined;
+  const quizChange = device.gameType === "quiz" ? await refreshMatchConnection(device.sessionId, now, player) : null;
+  return { snapshot: await snapshotFor(device, now), quizChange, stopped: quizChange === "stopped" };
 }

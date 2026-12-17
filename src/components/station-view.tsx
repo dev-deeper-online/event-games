@@ -5,10 +5,9 @@ import { EventBrand } from "@/components/event-brand";
 import { GameArtwork } from "@/components/game-artwork";
 import { Leaderboard } from "@/components/leaderboard";
 import { MillionView } from "@/components/million-view";
-import { QuizMatch, StopMatch, useCommand } from "@/components/quiz-view";
+import { QuizMatch, StartMatch, StopMatch, useCommand } from "@/components/quiz-view";
 import { JoinPanel } from "@/components/qr-code";
 import { tokenKey, type StationRole } from "@/lib/protocol/device";
-import { formatPrize } from "@/lib/protocol/million";
 import { isPlayer } from "@/lib/protocol/roles";
 import type { Snapshot } from "@/lib/protocol/snapshot";
 import { useStation, type Send } from "@/lib/use-station";
@@ -44,41 +43,46 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
     {header}
     <div className="idle">
       <div className="idle-aside">
-        <Participants snapshot={snapshot} />
-        {match && <QuizMatch match={match} role={role} send={send} />}
-        {millionRound && <MillionView round={millionRound} role={role} send={send} />}
+        {match && <QuizMatch match={match} send={send} />}
         <JoinPanel code={snapshot.code} />
+        {gameType === "quiz" && (
+          <StartMatch readyCount={snapshot.seats.filter(({ role, ready }) => isPlayer(role) && ready).length} send={send} />
+        )}
       </div>
       <Leaderboard entries={leaderboard ?? []} gameType={gameType} />
     </div>
   </>;
 
+  if (display && match) return <>
+    {header}
+    <div className="idle">
+      <div className="idle-aside">
+        <JoinPanel code={snapshot.code} />
+        <StopMatch key={match.id} matchId={match.id} send={send} />
+      </div>
+      <div className="quiz-live">
+        <Participants match={match} />
+        <QuizMatch match={match} send={send} />
+      </div>
+    </div>
+  </>;
+
   return <>
     {header}
-    {display && <Participants snapshot={snapshot} />}
-    {gameType === "quiz" && match && <QuizMatch match={match} role={role} send={send} />}
-    {gameType === "quiz" && display && match && match.phase !== "complete" && <StopMatch key={match.id} matchId={match.id} send={send} />}
+    {match && <QuizMatch match={match} send={send} />}
     {millionRound && <MillionView round={millionRound} role={role} send={send} replay={replay} />}
     {waiting && <Lobby snapshot={snapshot} send={send} />}
     {!millionRound && replay}
   </>;
 }
 
-function Participants({ snapshot: { gameType, match, millionRound, seats } }: { snapshot: Snapshot }) {
-  const seated = seats.flatMap(({ role, name }) => isPlayer(role) && name ? [{ role, name }] : []);
-  const played = match ? Object.entries(match.players).map(([role, player]) => ({ role, ...player })) : [];
-  if (millionRound) played.push({ role: "player1", name: millionRound.playerName, score: millionRound.total });
-
-  const round = match ?? millionRound;
-  const players = (!round || round.phase === "complete") && seated.length ? seated : played;
-  if (!players.length) return null;
-
+function Participants({ match }: { match: NonNullable<Snapshot["match"]> }) {
   return (
     <ul className="participants" aria-label="المشاركون">
-      {players.map((player) => (
-        <li key={player.role}>
-          <bdi>{player.name}</bdi>
-          {"score" in player && <strong className="numeric">{gameType === "million" ? formatPrize(player.score) : player.score}</strong>}
+      {Object.entries(match.players).map(([id, { name, score }]) => (
+        <li key={id}>
+          <bdi>{name}</bdi>
+          <strong className="numeric">{score}</strong>
         </li>
       ))}
     </ul>
@@ -96,7 +100,7 @@ function Lobby({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
   const { me, role, gameType } = snapshot;
   if (role === "guest") return <PlayAgain snapshot={snapshot} send={send} />;
   return <section className="lobby"><p>أنت مسجل باسم <strong><bdi>{me.name}</bdi></strong>.</p>
-    {me.ready ? <p className="hint">{gameType === "quiz" ? "بانتظار اللاعب الآخر." : "سيبدأ التحدي قريباً."}</p> : <>
+    {me.ready ? <p className="hint">{gameType === "quiz" ? "بانتظار المشرف لبدء المباراة." : "سيبدأ التحدي قريباً."}</p> : <>
       {error && <p role="alert">{error}</p>}<button type="button" disabled={pending} onClick={() => run("/api/ready", {})}>أنا جاهز</button>
     </>}</section>;
 }

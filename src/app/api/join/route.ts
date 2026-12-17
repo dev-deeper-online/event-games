@@ -13,9 +13,9 @@ export async function POST(request: Request) {
   if (!name) return refuse({ error: `Enter your name, up to ${maxNameLength} characters.`, status: 400 });
 
   const code = normalizeCode(body.code);
-  const refusal = await joinSession(code, name, body.token);
-  if (refusal) return refuse(refusal);
+  const result = await joinSession(code, name, body.token);
+  if ("error" in result) return refuse(result);
 
-  await publishChanged(code);
+  if (result.gameType === "quiz") await publishChanged(code);
   return Response.json({ code }, { status: 201 });
 }

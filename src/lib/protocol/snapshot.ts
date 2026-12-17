@@ -1,5 +1,5 @@
 import type { MillionRound } from "./million";
-import type { GameType, PlayerRole, Role } from "./roles";
+import type { GameType, Role } from "./roles";
 
 export type { MillionQuestion, MillionRound } from "./million";
 
@@ -25,14 +25,15 @@ export type Snapshot = {
 export type StopReason = "display" | "disconnect";
 
 /** Who took a closed question. The correct choice is deliberately never part of it. */
-export type QuestionResult = { scorer: PlayerRole | null; points: number };
+export type QuestionResult = { scorer: string | null; points: number };
 
 /** What happened to one answer. Never says which choice was picked or which was right. */
-export type Outcome = { id: string; player: PlayerRole; kind: "wrong" | "scored"; points?: number };
+export type Outcome = { id: string; player: string; kind: "wrong" | "scored"; points?: number };
 
 export type Match = {
   id: string;
-  players: Record<PlayerRole, { name: string; score: number }>;
+  players: Record<string, { name: string; score: number }>;
+  myPlayerId?: string;
   questionCount: number;
 } & (
   /** All players are Ready. `startsInMs` is how long until the first question opens. */
@@ -42,7 +43,7 @@ export type Match = {
       /** Every answer to the shown question in the order it arrived, so a skipped snapshot loses nothing. */
       outcomes: Outcome[];
     } & (
-      | { phase: "open"; canAnswer: boolean; retryId?: string }
+      | { phase: "open"; canAnswer: boolean; retryId?: string; closesInMs?: number }
       /** `nextInMs` is how long until the next question opens; devices fetch a snapshot then. */
       | { phase: "closed"; result: QuestionResult; nextInMs: number }
       | { phase: "complete"; result: QuestionResult }

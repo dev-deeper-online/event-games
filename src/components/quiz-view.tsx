@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import { Countdown } from "@/components/countdown";
-import { isPlayer, playerSlots, type Role } from "@/lib/protocol/roles";
 import type { Match, ShownMatch } from "@/lib/protocol/snapshot";
 import type { Send } from "@/lib/use-station";
 
@@ -36,10 +35,28 @@ export function StopMatch({ matchId, send }: { matchId: string; send: Send }) {
   );
 }
 
+export function StartMatch({ readyCount, send }: { readyCount: number; send: Send }) {
+  const { run, pending, error } = useCommand(send);
+
+  return (
+    <section className="quiz-start">
+      <p role="status">عدد اللاعبين الجاهزين <bdi className="numeric">{readyCount}</bdi></p>
+      {error && <p role="alert">{error}</p>}
+      <button type="button" disabled={pending || readyCount < 2} onClick={() => run("/api/match/start", {})}>
+        ابدأ المباراة
+      </button>
+    </section>
+  );
+}
+
 type Played = Extract<Match, { result: unknown }>;
 
-const lastQuestion = ({ players, result }: Played, publicView: boolean) =>
-  result.scorer ? (publicView ? `${players[result.scorer].name} يحصل على ${result.points} نقطة` : `إجابة صحيحة — ${result.points} نقطة`) : "لا نقاط هذه المرة";
+function lastQuestion({ players, result, myPlayerId }: Played) {
+  if (!result.scorer) return "لا نقاط هذه المرة";
+  return result.scorer === myPlayerId
+    ? `إجابة صحيحة — ${result.points} نقطة`
+    : `${players[result.scorer].name} يحصل على ${result.points} نقطة`;
+}
 
 /** Every answer to the question so far, wrong or scoring. The choice itself is never part of it. */
 function Outcomes({ match }: { match: ShownMatch }) {
@@ -53,21 +70,16 @@ function Outcomes({ match }: { match: ShownMatch }) {
   );
 }
 
-function Scores({ players, role }: { players: Match["players"]; role: Role }) {
-  return (
-    <ul className="rows" aria-label="النتائج">
-      {playerSlots.quiz.filter((player) => player === role).map((player) => (
-        <li key={player}>
-          <span>النقاط</span>
-          <strong className="numeric">{players[player].score}</strong>
-        </li>
-      ))}
-    </ul>
-  );
+function Scores({ score }: { score: number }) {
+  return <ul className="rows" aria-label="النتائج"><li>
+    <span>النقاط</span>
+    <strong className="numeric">{score}</strong>
+  </li></ul>;
 }
 
 /** The match as one device sees it. Players tap the choices; the display only reads them. */
-export function QuizMatch({ match, role, send }: { match: Match; role: Role; send: Send }) {
+export function QuizMatch({ match, send }: { match: Match; send: Send }) {
+  const player = match.myPlayerId ? match.players[match.myPlayerId] : undefined;
   if (match.phase === "countdown") {
     return (
       <section className="match">
@@ -81,21 +93,23 @@ export function QuizMatch({ match, role, send }: { match: Match; role: Role; sen
     return (
       <section className="match">
         <h2>انتهت المباراة</h2>
-        <p className="result">نتيجة السؤال الأخير: {lastQuestion(match, role === "display")}</p>
-        {isPlayer(role) && <Scores players={match.players} role={role} />}
+        <p className="result">نتيجة السؤال الأخير: {lastQuestion(match)}</p>
+        {player && <Scores score={player.score} />}
       </section>
     );
   }
 
   const { question } = match;
-  const player = isPlayer(role);
-  const answeredWrong = player && match.outcomes.some((outcome) => outcome.player === role && outcome.kind === "wrong");
+  const answeredWrong = player && match.outcomes.some((outcome) => outcome.player === match.myPlayerId && outcome.kind === "wrong");
   return (
     <section className="match">
       <p className="eyebrow">
         السؤال <bdi className="numeric">{question.number}</bdi> من <bdi className="numeric">{match.questionCount}</bdi>
       </p>
       <h2><bdi dir="auto">{question.prompt}</bdi></h2>
+      {match.phase === "open" && match.closesInMs !== undefined && (
+        <Countdown key={question.number} startsInMs={match.closesInMs} compact />
+      )}
       {player ? (
         // Keyed by question, so a message about one never carries over to the next.
         <Choices key={`${match.id}/${question.number}`} match={match} send={send} />
@@ -114,7 +128,7 @@ export function QuizMatch({ match, role, send }: { match: Match; role: Role; sen
           <span>انتظر السؤال التالي.</span>
         </div>
       )}
-      {player && <Scores players={match.players} role={role} />}
+      {player && <Scores score={player.score} />}
     </section>
   );
 }

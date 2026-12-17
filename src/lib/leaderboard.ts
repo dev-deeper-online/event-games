@@ -4,13 +4,12 @@ import type { GameType } from "./protocol/roles";
 import type { LeaderboardEntry } from "./protocol/snapshot";
 
 const finishedEntries = {
-  quiz: `select m.id::text || '/' || player.slot as id, player.name, player.score
+  quiz: `select m.id::text || '/' || case player.player_id
+           when 'player1' then '1' when 'player2' then '2' else player.player_id end as id,
+           player.name, player.score
          from matches m
          join sessions s on s.id = m.session_id
-         cross join lateral (values
-           (1, m.player1_name, m.player1_score),
-           (2, m.player2_name, m.player2_score)
-         ) as player(slot, name, score)
+         join match_players player on player.match_id = m.id
          where m.completed_at is not null and s.game_type = 'quiz'`,
   million: `select id::text as id, player_name as name, total as score
             from million_rounds where completed_at is not null`,

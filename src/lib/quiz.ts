@@ -4,9 +4,9 @@ import type { PoolClient } from "pg";
 import settings from "../../content/quiz.json";
 import questionBanks from "../../content/sc-johnson-question-banks.json";
 import { contentCheck } from "./content";
-import { db, lockSession, releaseSeats, transaction } from "./db";
-import { isPlayer, playerSlots, type PlayerRole, type Role } from "./protocol/roles";
-import type { Outcome, Snapshot, StopReason } from "./protocol/snapshot";
+import { db, lockSession, transaction } from "./db";
+import { isPlayer, type Role } from "./protocol/roles";
+import type { Match, Outcome, Snapshot, StopReason } from "./protocol/snapshot";
 import type { Refusal } from "./refusal";
 import type { Device } from "./sessions";
 
@@ -50,12 +50,12 @@ export function checkContent({
 checkContent(content);
 
 export const countdownMs = () => (content.countdownSeconds ?? 3) * 1000;
-export const abandonMs = () => (content.abandonSeconds ?? 60) * 1000;
 
 export const matchRefreshInMs = () => Math.min(2000, Math.floor(content.disconnectGraceSeconds * 1000 / 3));
 // The grace period starts when the next check-in is due.
 const connectedUntil = (now: number) => new Date(now + matchRefreshInMs() + content.disconnectGraceSeconds * 1000);
 const stopNoticeMs = 5000;
+const questionDurationMs = 30_000;
 
 const pointsAfter = (elapsedMs: number) => {
   const { start, lostPerSecond, floor } = content.scoring;
@@ -67,76 +67,111 @@ function draw<T>(items: readonly T[], count: number) {
   return Array.from({ length: count }, () => pool.splice(randomInt(pool.length), 1)[0]);
 }
 
-/** Runs in the caller's transaction, which already holds the session lock. The first question opens after the countdown. */
-export async function startMatchWith(
-  client: PoolClient,
-  sessionId: string,
-  players: Record<PlayerRole, { id: string; name: string }>,
-  now: number,
-) {
-  const {
-    rows: [match],
-  } = await client.query<{ id: string }>(
-    `insert into matches (session_id, player1_name, player2_name, player1_device_id, player2_device_id,
-       player1_connected_until, player2_connected_until)
-     values ($1, $2, $3, $4, $5, $6, $6) returning id`,
-    [sessionId, players.player1.name, players.player2.name, players.player1.id, players.player2.id, connectedUntil(now)],
-  );
-  await client.query(
-    "update sessions set quiz_stop_reason = null, quiz_stopped_at = null where id = $1 and quiz_stopped_at is not null",
-    [sessionId],
-  );
-  for (const [index, question] of draw(content.questions, content.questionsPerMatch).entries()) {
-    await client.query(
-      `insert into match_questions (match_id, position, prompt, choices, correct_choice, opens_at)
-       values ($1, $2, $3, $4, $5, $6)`,
-      [match.id, index + 1, question.prompt, question.choices, question.answer, index ? null : new Date(now + countdownMs())],
+/** Freezes the current ready roster, then opens the first question after the countdown. */
+export async function startGroupMatch({ sessionId, role, gameType }: Device, now: number): Promise<Refusal | null> {
+  if (gameType !== "quiz" || role !== "display") return { error: "Only the quiz display can start a match.", status: 403 };
+
+  return transaction(async (client) => {
+    await lockSession(client, sessionId);
+    const active = await client.query("select 1 from matches where session_id = $1 and completed_at is null", [sessionId]);
+    if (active.rowCount) return { error: "A match is already running.", status: 409 };
+
+    const { rows: players } = await client.query<{ id: string; name: string }>(
+      `select id, name from devices where session_id = $1
+       and role in ('player', 'player1', 'player2') and ready_at is not null and name is not null`,
+      [sessionId],
     );
-  }
+    if (players.length < 2) return { error: "At least two players need to be ready.", status: 409 };
+
+    const { rows: [match] } = await client.query<{ id: string }>(
+      "insert into matches (session_id) values ($1) returning id",
+      [sessionId],
+    );
+    await client.query(
+      `insert into match_players (match_id, player_id, device_id, name, connected_until)
+       select $1, player.id::text, player.id, player.name, $4
+       from unnest($2::uuid[], $3::text[]) as player(id, name)`,
+      [match.id, players.map(({ id }) => id), players.map(({ name }) => name), connectedUntil(now)],
+    );
+    await client.query(
+      "update sessions set quiz_stop_reason = null, quiz_stopped_at = null where id = $1 and quiz_stopped_at is not null",
+      [sessionId],
+    );
+    for (const [index, question] of draw(content.questions, content.questionsPerMatch).entries()) {
+      await client.query(
+        `insert into match_questions (match_id, position, prompt, choices, correct_choice, opens_at)
+         values ($1, $2, $3, $4, $5, $6)`,
+        [match.id, index + 1, question.prompt, question.choices, question.answer, index ? null : new Date(now + countdownMs())],
+      );
+    }
+    return null;
+  });
 }
 
 export type Submission = { matchId: string; question: number; choice: number; retryId?: string };
 
 const notOpen: Refusal = { error: "That question is not open.", status: 409 };
 
+type Contestant = { player_id: string; device_id: string | null; connected_until: Date | null };
+
+/** Release the frozen roster and leave devices waiting for the next game ready to play. */
+const releaseMatchPlayers = (client: PoolClient, matchId: string) =>
+  client.query(
+    `update devices set role = 'guest', ready_at = null
+     from match_players player where player.match_id = $1 and devices.id = player.device_id`,
+    [matchId],
+  );
+
 async function discardMatch(client: PoolClient, sessionId: string, matchId: string, reason: StopReason, now: number) {
+  await releaseMatchPlayers(client, matchId);
   await client.query("delete from matches where id = $1", [matchId]);
   await client.query(
     "update sessions set quiz_stop_reason = $2, quiz_stopped_at = $3 where id = $1",
     [sessionId, reason, new Date(now)],
   );
-  await releaseSeats(client, sessionId);
 }
-
-/** A player's column in `matches`. */
-const column = <Field extends "name" | "score" | "device_id" | "connected_until">(player: PlayerRole, field: Field) =>
-  `${player}_${field}` as const;
 
 async function lockRunningMatch(client: PoolClient, sessionId: string) {
-  // Session first, then match, in every transaction that ends a match.
+  // Keep the same lock order as Ready and start.
   await lockSession(client, sessionId);
-  const fields = ["device_id", "connected_until"] as const;
-  const { rows: [match] } = await client.query<
-    { id: string } & Record<`${PlayerRole}_device_id`, string | null> & Record<`${PlayerRole}_connected_until`, Date | null>
-  >(
-    `select id, ${playerSlots.quiz.flatMap((player) => fields.map((field) => column(player, field))).join(", ")} from matches
-     where session_id = $1 and completed_at is null for update`,
+  const { rows: [match] } = await client.query<{ id: string }>(
+    "select id from matches where session_id = $1 and completed_at is null for update",
     [sessionId],
   );
-  return match;
+  if (!match) return null;
+  const { rows: contestants } = await client.query<Contestant>(
+    "select player_id, device_id, connected_until from match_players where match_id = $1",
+    [match.id],
+  );
+  const legacy = contestants.some(({ player_id }) => player_id === "player1");
+  return { ...match, contestants, legacy };
 }
 
-type RunningMatch = NonNullable<Awaited<ReturnType<typeof lockRunningMatch>>>;
+const connected = ({ connected_until }: Contestant, now: number) =>
+  connected_until === null || connected_until.getTime() > now;
 
-function connectionExpired(match: RunningMatch, now: number) {
-  return playerSlots.quiz.some((player) => {
-    const deadline = match[column(player, "connected_until")];
-    return deadline !== null && deadline.getTime() <= now;
-  });
+const matchDisconnected = (match: NonNullable<Awaited<ReturnType<typeof lockRunningMatch>>>, now: number) =>
+  match.legacy
+    ? match.contestants.some((player) => !connected(player, now))
+    : match.contestants.every((player) => !connected(player, now));
+
+const allConnectedAnswered = (contestants: Contestant[], lockedOut: string[], now: number) => {
+  const answered = new Set(lockedOut);
+  return contestants.every((player) => !connected(player, now) || answered.has(player.player_id));
+};
+
+async function renewConnection(client: PoolClient, matchId: string, player: Contestant, now: number) {
+  const deadline = connectedUntil(now);
+  if (player.connected_until && player.connected_until.getTime() >= deadline.getTime() - matchRefreshInMs()) return;
+  await client.query(
+    "update match_players set connected_until = $3 where match_id = $1 and player_id = $2",
+    [matchId, player.player_id, deadline],
+  );
+  player.connected_until = deadline;
 }
 
-export async function stopMatch({ sessionId, role }: Device, matchId: string, now: number): Promise<Refusal | null> {
-  if (role !== "display") return { error: "Only the display can stop a match.", status: 403 };
+export async function stopMatch({ sessionId, role, gameType }: Device, matchId: string, now: number): Promise<Refusal | null> {
+  if (gameType !== "quiz" || role !== "display") return { error: "Only the quiz display can stop a match.", status: 403 };
 
   return transaction(async (client) => {
     const match = await lockRunningMatch(client, sessionId);
@@ -146,135 +181,168 @@ export async function stopMatch({ sessionId, role }: Device, matchId: string, no
   });
 }
 
-/** An authenticated station refresh checks expiry before renewing its own player deadline. */
-export async function refreshMatchConnection(sessionId: string, now: number, player?: PlayerRole) {
+type OpenQuestion = {
+  position: number;
+  choice_count: number;
+  correct_choice: number;
+  opens_at: Date;
+  retry_id: string | null;
+  locked_out: string[];
+};
+
+async function openQuestion(client: PoolClient, matchId: string) {
+  const { rows: [question] } = await client.query<OpenQuestion>(
+    `select position, cardinality(choices) as choice_count, correct_choice, opens_at, retry_id, locked_out
+     from match_questions where match_id = $1 and opens_at is not null and closed_at is null
+     order by position limit 1`,
+    [matchId],
+  );
+  return question;
+}
+
+async function closeQuestion(
+  client: PoolClient,
+  matchId: string,
+  position: number,
+  lockedOut: string[],
+  now: number,
+  scorer: string | null,
+  points: number,
+): Promise<"advanced" | "completed"> {
+  await client.query(
+    `update match_questions set locked_out = $3, closed_at = $4, scorer = $5, points = $6, retry_id = null
+     where match_id = $1 and position = $2`,
+    [matchId, position, lockedOut, new Date(now), scorer, points],
+  );
+  if (scorer) {
+    await client.query(
+      "update match_players set score = score + $3 where match_id = $1 and player_id = $2",
+      [matchId, scorer, points],
+    );
+  }
+  const { rowCount: hasNext } = await client.query(
+    "update match_questions set opens_at = $3 where match_id = $1 and position = $2",
+    [matchId, position + 1, new Date(now + content.pauseSeconds * 1000)],
+  );
+  if (hasNext) return "advanced";
+  await client.query("update matches set completed_at = $2 where id = $1", [matchId, new Date(now)]);
+  await releaseMatchPlayers(client, matchId);
+  return "completed";
+}
+
+export type QuizChange = "stopped" | "advanced" | "completed";
+
+/** Renews the authenticated contestant's deadline and advances a question if nobody can still answer. */
+export async function refreshMatchConnection(sessionId: string, now: number, deviceId?: string): Promise<QuizChange | null> {
   return transaction(async (client) => {
     const match = await lockRunningMatch(client, sessionId);
-    if (!match) return false;
-    if (connectionExpired(match, now)) {
+    if (!match) return null;
+    if (matchDisconnected(match, now)) {
       await discardMatch(client, sessionId, match.id, "disconnect", now);
-      return true;
+      return "stopped";
     }
 
-    // A running match carried over from before this feature gets an initial grace period.
-    if (player || playerSlots.quiz.some((slot) => !match[column(slot, "connected_until")])) {
-      const renewals = playerSlots.quiz.map((slot) => {
-        const deadline = column(slot, "connected_until");
-        return `${deadline} = case when $3 = '${slot}' then greatest(${deadline}, $2) else coalesce(${deadline}, $2) end`;
-      });
-      await client.query(
-        `update matches set ${renewals.join(", ")} where id = $1`,
-        [match.id, connectedUntil(now), player ?? null],
-      );
+    // Old in-flight matches may have no stored deadline. Give those players an initial grace period.
+    for (const player of match.contestants) {
+      if (!player.connected_until || player.device_id === deviceId) await renewConnection(client, match.id, player, now);
     }
-    return false;
+
+    const question = await openQuestion(client, match.id);
+    if (!question || question.opens_at.getTime() > now) return null;
+    const timedOut = !match.legacy && now - question.opens_at.getTime() >= questionDurationMs;
+    if (timedOut || allConnectedAnswered(match.contestants, question.locked_out, now)) {
+      return closeQuestion(client, match.id, question.position, question.locked_out, now, null, 0);
+    }
+    return null;
   });
 }
 
-/** Accepts or refuses one tap. `receivedAt` is when it reached the server, which is what it is scored on. */
+/** Accepts one answer per contestant. The first correct answer closes the question and awards points. */
 export async function submitAnswer(
-  { sessionId, role, deviceId }: Device,
+  { sessionId, gameType, role, deviceId }: Device,
   { matchId, question, choice, retryId }: Submission,
   receivedAt: number,
-): Promise<(Refusal & { stopped?: true }) | { completed: boolean }> {
-  // A guest's round is over, so whatever it answers is stale.
+): Promise<(Refusal & { change?: QuizChange }) | { completed: boolean }> {
   if (role === "guest") return notOpen;
-  if (!isPlayer(role)) return { error: "Only players can answer.", status: 403 };
+  if (gameType !== "quiz" || !isPlayer(role)) return { error: "Only quiz players can answer.", status: 403 };
 
   return transaction(async (client) => {
-    // Locking the match makes competing taps take turns.
-    // shortcut: taps a few ms apart are taken in lock order, not arrival order; hold and compare them if that matters.
+    // The lock serializes attempts. The points still reflect server arrival time.
     const match = await lockRunningMatch(client, sessionId);
-    if (match?.id !== matchId || match[`${role}_device_id`] !== deviceId) return notOpen;
-    if (connectionExpired(match, receivedAt)) {
+    const player = match?.contestants.find((contestant) => contestant.device_id === deviceId);
+    if (!match || match.id !== matchId || !player) return notOpen;
+    if (matchDisconnected(match, receivedAt)) {
       await discardMatch(client, sessionId, match.id, "disconnect", receivedAt);
-      return { ...notOpen, stopped: true };
+      return { ...notOpen, change: "stopped" };
     }
 
-    const {
-      rows: [open],
-    } = await client.query<{
-      position: number;
-      choice_count: number;
-      correct_choice: number;
-      opens_at: Date;
-      retry_id: string | null;
-      locked_out: PlayerRole[];
-    }>(
-      `select position, cardinality(choices) as choice_count, correct_choice, opens_at, retry_id, locked_out
-       from match_questions where match_id = $1 and closed_at is null order by position limit 1`,
-      [matchId],
-    );
-    if (open?.position !== question || open.opens_at.getTime() > receivedAt) return notOpen;
-    if (open.locked_out.includes(role)) return { error: "You have already answered this question.", status: 409 };
-    // Only the committed retry snapshot can supply this ID to the opponent.
-    if ((open.retry_id ?? undefined) !== retryId) {
-      return { error: "Tap again to use your retry.", status: 409 };
+    const open = await openQuestion(client, matchId);
+    if (!open || open.position !== question || open.opens_at.getTime() > receivedAt) return notOpen;
+    if (!match.legacy && receivedAt - open.opens_at.getTime() >= questionDurationMs) {
+      const change = await closeQuestion(client, matchId, question, open.locked_out, receivedAt, null, 0);
+      return { ...notOpen, change };
     }
+    if (open.locked_out.includes(player.player_id)) return { error: "You have already answered this question.", status: 409 };
+    // Keep the original retry rules for the two-player match that may have been running before this deployment.
+    if (match.legacy && (open.retry_id ?? undefined) !== retryId) return { error: "Tap again to use your retry.", status: 409 };
     if (choice < 0 || choice >= open.choice_count) return { error: "That choice does not exist.", status: 400 };
 
+    await renewConnection(client, matchId, player, receivedAt);
     const correct = choice === open.correct_choice;
-    const lockedOut = correct ? open.locked_out : [...open.locked_out, role];
-    const closes = correct || playerSlots.quiz.every((player) => lockedOut.includes(player));
-    const points = correct ? pointsAfter(receivedAt - open.opens_at.getTime()) : 0;
+    const lockedOut = correct ? open.locked_out : [...open.locked_out, player.player_id];
+    if (correct || allConnectedAnswered(match.contestants, lockedOut, receivedAt)) {
+      const score = correct ? pointsAfter(receivedAt - open.opens_at.getTime()) : 0;
+      const change = await closeQuestion(client, matchId, question, lockedOut, receivedAt, correct ? player.player_id : null, score);
+      return { completed: change === "completed" };
+    }
     await client.query(
-      `update match_questions set locked_out = $3, closed_at = $4, scorer = $5, points = $6, retry_id = $7
-       where match_id = $1 and position = $2`,
-      [matchId, question, lockedOut, closes ? new Date(receivedAt) : null, correct ? role : null, points, closes ? null : randomUUID()],
+      "update match_questions set locked_out = $3, retry_id = $4 where match_id = $1 and position = $2",
+      [matchId, question, lockedOut, match.legacy ? randomUUID() : null],
     );
-    if (!closes) return { completed: false };
-
-    const { rowCount: hasNext } = await client.query(
-      "update match_questions set opens_at = $3 where match_id = $1 and position = $2",
-      [matchId, question + 1, new Date(receivedAt + content.pauseSeconds * 1000)],
-    );
-    // A closing wrong answer adds its zero points.
-    const score = column(role, "score");
-    await client.query(
-      `update matches set ${score} = ${score} + $2, completed_at = $3 where id = $1`,
-      [matchId, points, hasNext ? null : new Date(receivedAt)],
-    );
-    if (!hasNext) await releaseSeats(client, sessionId);
-    return { completed: !hasNext };
+    return { completed: false };
   });
 }
 
-type MatchRow = Record<`${PlayerRole}_name`, string> & Record<`${PlayerRole}_score`, number> & {
+type MatchRow = {
   id: string;
+  players: Match["players"];
+  my_player_id: string | null;
   completed_at: Date | null;
   question_count: number;
   position: number;
   prompt: string;
   choices: string[];
-  opens_at: Date;
+  opens_at: Date | null;
   retry_id: string | null;
-  locked_out: PlayerRole[];
-  scorer: PlayerRole | null;
+  locked_out: string[];
+  scorer: string | null;
   points: number;
   closed_at: Date | null;
 };
 
-/** What a device may see of its station's latest match at `now`. Never includes a correct choice. */
+/** Reads the display's latest match or the authenticated device's own match without exposing the correct choice. */
 export async function quizFor(sessionId: string, role: Role, deviceId: string, now: number): Promise<Pick<Snapshot, "match" | "stopNotice">> {
-  // One statement, so the match and its questions are read as of the same moment.
-  const {
-    rows: [latest, previous],
-  } = await db.query<MatchRow | { id: null; quiz_stopped_at: Date | null; quiz_stop_reason: StopReason | null }>(
+  const { rows: [latest, previous] } = await db.query<
+    MatchRow | { id: null; quiz_stopped_at: Date | null; quiz_stop_reason: StopReason | null }
+  >(
     `select s.quiz_stopped_at, s.quiz_stop_reason,
-       m.id, m.player1_name, m.player2_name, m.player1_score, m.player2_score, m.completed_at,
+       m.id, m.completed_at, roster.players, roster.my_player_id,
        (select count(*)::int from match_questions where match_id = m.id) as question_count,
        q.position, q.prompt, q.choices, q.opens_at, q.closed_at, q.locked_out, q.scorer, q.points, q.retry_id
      from sessions s
      left join lateral (
-       select * from matches where session_id = s.id and (
-         case when $2::uuid is null then s.quiz_stop_reason is null
-           else (player1_device_id = $2 or player2_device_id = $2) and ($3 or completed_at is null) end
+       select id, completed_at from matches where session_id = s.id and (
+         case when $2::uuid is null then s.quiz_stop_reason is null else ($3 or completed_at is null)
+           and exists (select 1 from match_players where match_id = matches.id and device_id = $2) end
        ) order by created_at desc limit 1
      ) m on true
+     left join lateral (
+       select jsonb_object_agg(player_id, jsonb_build_object('name', name, 'score', score)) as players,
+         max(player_id) filter (where device_id = $2) as my_player_id
+       from match_players where match_id = m.id
+     ) roster on true
      left join match_questions q on q.match_id = m.id and q.opens_at is not null
      where s.id = $1 order by q.position desc limit 2`,
-    // The display shows the station's latest match; a device only ever sees its own. Only a guest sees a finished
-    // one: a seated player has played again, so an older match is not its current one.
     [sessionId, role === "display" ? null : deviceId, role === "guest"],
   );
   if (!latest) return { match: null, stopNotice: null };
@@ -284,16 +352,17 @@ export async function quizFor(sessionId: string, role: Role, deviceId: string, n
     return { match: null, stopNotice };
   }
 
-  // Between questions the newest one is scheduled but not open yet, so the closed one before it still shows.
+  if (!latest.opens_at) return { match: null, stopNotice: null };
+
+  // Between questions the next one is scheduled but still hidden.
   const waitMs = latest.opens_at.getTime() - now;
   const shown = previous?.id && waitMs > 0 ? previous : latest;
-  const playerState = (player: PlayerRole) => ({ name: shown[column(player, "name")], score: shown[column(player, "score")] });
   const match = {
     id: shown.id,
-    players: { player1: playerState("player1"), player2: playerState("player2") },
+    players: shown.players,
+    ...(shown.my_player_id ? { myPlayerId: shown.my_player_id } : {}),
     questionCount: shown.question_count,
   };
-  // Nothing before the first question has opened: the countdown. The question itself stays hidden until then.
   if (!previous?.id && waitMs > 0) return { match: { ...match, phase: "countdown", startsInMs: waitMs }, stopNotice: null };
 
   const outcomes: Outcome[] = shown.locked_out.map((player, index) => ({
@@ -306,12 +375,14 @@ export async function quizFor(sessionId: string, role: Role, deviceId: string, n
   const result = { scorer: shown.scorer, points: shown.points };
   if (shown.completed_at) return { match: { ...view, phase: "complete", result }, stopNotice: null };
   if (shown.closed_at) return { match: { ...view, phase: "closed", result, nextInMs: waitMs }, stopNotice: null };
-  const canAnswer = isPlayer(role) && !shown.locked_out.includes(role);
+  const closesInMs = "player1" in shown.players ? undefined : Math.max(0, questionDurationMs + waitMs);
+  const canAnswer = isPlayer(role) && !!shown.my_player_id && !shown.locked_out.includes(shown.my_player_id) && closesInMs !== 0;
   return {
     match: {
       ...view,
       phase: "open",
       canAnswer,
+      ...(closesInMs !== undefined ? { closesInMs } : {}),
       ...(canAnswer && shown.retry_id ? { retryId: shown.retry_id } : {}),
     },
     stopNotice: null,

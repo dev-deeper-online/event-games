@@ -4,7 +4,7 @@ import type { PoolClient } from "pg";
 import settings from "../../content/million.json";
 import questionBanks from "../../content/sc-johnson-question-banks.json";
 import { contentCheck } from "./content";
-import { db, lockSession, releaseSeats, transaction } from "./db";
+import { db, transaction } from "./db";
 import { isPlayer, type Role } from "./protocol/roles";
 import type { MillionQuestion, MillionRound } from "./protocol/million";
 import type { Refusal } from "./refusal";
@@ -45,16 +45,13 @@ export function checkContent({
 checkContent(content);
 
 export const countdownMs = () => (content.countdownSeconds ?? 3) * 1000;
-export const abandonMs = () => (content.abandonSeconds ?? 60) * 1000;
-/** Fallback poll cadence for an in-progress round; the phase timers cover the counted moments. */
-export const millionRefreshInMs = () => 1000;
 
 function draw<T>(items: readonly T[], count: number) {
   const pool = [...items];
   return Array.from({ length: count }, () => pool.splice(randomInt(pool.length), 1)[0]);
 }
 
-/** Runs in the caller's transaction, which already holds the session lock. The first question opens after the countdown. */
+/** Runs in the caller's transaction with the player's device locked. The first question opens after the countdown. */
 export async function startMillionRound(
   client: PoolClient,
   sessionId: string,
@@ -69,13 +66,16 @@ export async function startMillionRound(
      values ($1, $2, $3, $4) returning id`,
     [sessionId, playerName, content.prizes, playerId],
   );
-  for (const [index, question] of draw(content.questions, content.questionsPerRound).entries()) {
-    await client.query(
-      `insert into million_questions (round_id, position, prompt, choices, correct_choice, prize, opens_at)
-       values ($1, $2, $3, $4, $5, $6, $7)`,
-      [round.id, index + 1, question.prompt, question.choices, question.answer, content.prizes[index], index ? null : new Date(now + countdownMs())],
-    );
-  }
+  const questions = draw(content.questions, content.questionsPerRound).map(({ prompt, choices, answer }, index) => ({
+    position: index + 1, prompt, choices, correct_choice: answer, prize: content.prizes[index],
+  }));
+  await client.query(
+    `insert into million_questions (round_id, position, prompt, choices, correct_choice, prize, opens_at)
+     select $1::uuid, position, prompt, choices, correct_choice, prize, case when position = 1 then $3::timestamptz end
+     from jsonb_to_recordset($2::jsonb) as question
+       (position integer, prompt text, choices text[], correct_choice integer, prize integer)`,
+    [round.id, JSON.stringify(questions), new Date(now + countdownMs())],
+  );
 }
 
 type QuestionRow = {
@@ -94,15 +94,16 @@ type QuestionRow = {
   correct_choice: number;
 };
 
-/** What a device may see of its station's latest round at `now`. The correct choice never enters the result. */
+/** A player's active round or a guest's latest completed round at `now`. */
 export async function millionFor(sessionId: string, role: Role, deviceId: string, now: number): Promise<MillionRound | null> {
+  if (role === "display") return null;
   // One statement, so the round and its questions are read as of the same moment.
   const {
     rows: [latest, previous],
   } = await db.query<QuestionRow>(
     `with latest_round as (
        select id, player_name, total, completed_at, prizes from million_rounds
-       where session_id = $1 and ($2::uuid is null or (player_device_id = $2 and ($3 or completed_at is null)))
+       where session_id = $1 and player_device_id = $2 and (completed_at is not null) = $3
        order by round_number desc limit 1
      )
      select m.id, m.player_name, m.total, m.completed_at, m.prizes,
@@ -110,9 +111,7 @@ export async function millionFor(sessionId: string, role: Role, deviceId: string
      from latest_round m
      join million_questions q on q.round_id = m.id and q.opens_at is not null
      order by q.position desc limit 2`,
-    // The display shows the station's latest round; a device only ever sees its own. A guest keeps its last
-    // result, because a seated player that played again has a newer round to show instead.
-    [sessionId, role === "display" ? null : deviceId, role === "guest"],
+    [sessionId, deviceId, role === "guest"],
   );
   if (!latest) return null;
   const base = { id: latest.id, playerName: latest.player_name, total: latest.total, prizes: latest.prizes, questionCount: latest.prizes.length };
@@ -149,17 +148,21 @@ export async function submitMillionAnswer(
   choice: number,
   receivedAt: number,
 ): Promise<Refusal | { completed: boolean }> {
-  // A guest's round is over, and no one but the seated player answers it.
   if (!isPlayer(role)) return notOpen;
 
   return transaction(async (client) => {
-    // Locking the round makes competing taps take turns.
-    await lockSession(client, sessionId);
-    const { rows: [round] } = await client.query<{ id: string; completed_at: Date | null; player_device_id: string | null }>(
-      "select id, completed_at, player_device_id from million_rounds where session_id = $1 and id = $2 for update",
-      [sessionId, roundId],
+    // Ready and answers both lock the device first, so they only wait on requests from the same device.
+    const { rows: [device] } = await client.query<{ role: Role }>(
+      "select role from devices where id = $1 and session_id = $2 for update",
+      [deviceId, sessionId],
     );
-    if (!round || round.player_device_id !== deviceId) {
+    if (!device || !isPlayer(device.role)) return notOpen;
+
+    const { rows: [round] } = await client.query<{ completed_at: Date | null }>(
+      "select completed_at from million_rounds where session_id = $1 and id = $2 and player_device_id = $3 for update",
+      [sessionId, roundId, deviceId],
+    );
+    if (!round) {
       return { error: "This round has ended or belongs to another player.", status: 409 };
     }
     if (round.completed_at) return { error: "This round has ended.", status: 409 };
@@ -182,19 +185,19 @@ export async function submitMillionAnswer(
     );
     if (!sealed.rowCount) return notOpen;
 
-    // Only the tap that sealed the question runs past the line above, so only it can award the prize.
-    await client.query("update million_rounds set total = total + $2 where id = $1", [roundId, correct ? open.prize : 0]);
-
     const { rowCount: hasNext } = await client.query(
       "update million_questions set opens_at = $3 where round_id = $1 and position = $2",
       [roundId, question + 1, new Date(receivedAt + content.pauseSeconds * 1000)],
     );
-    if (!hasNext) {
-      await client.query("update million_rounds set completed_at = now() where id = $1", [roundId]);
-      // A finished round frees the seat, so the next guest can use the same display.
-      await releaseSeats(client, sessionId);
-      return { completed: true };
+    const completed = !hasNext;
+    // Only the tap that sealed the question can award the prize.
+    await client.query(
+      "update million_rounds set total = total + $2, completed_at = case when $3 then now() else completed_at end where id = $1",
+      [roundId, correct ? open.prize : 0, completed],
+    );
+    if (completed) {
+      await client.query("update devices set role = 'guest', ready_at = null where id = $1", [deviceId]);
     }
-    return { completed: false };
+    return { completed };
   });
 }

@@ -1,18 +1,14 @@
-/** The games and the seats in them. Like all of protocol/, shared by the browser and the server. */
+/** Game and device roles shared by the browser and the server. */
 
 export const gameTypes = ["quiz", "million"] as const;
 export type GameType = (typeof gameTypes)[number];
 
 export const gameLabels: Record<GameType, string> = { quiz: "خبير السوق", million: "تحدي المليون" };
 
-export type PlayerRole = "player1" | "player2";
+export type PlayerRole = "player" | "player1" | "player2";
 
-export const playerSlots: Record<GameType, readonly PlayerRole[]> = {
-  quiz: ["player1", "player2"],
-  million: ["player1"],
-};
-
-export const isPlayer = (role: Role): role is PlayerRole => role === "player1" || role === "player2";
+export const isPlayer = (role: Role): role is PlayerRole =>
+  role === "player" || role === "player1" || role === "player2";
 
 /** A guest is a player device whose round has ended. It keeps its token and its own last result. */
 export type Role = "display" | PlayerRole | "guest";

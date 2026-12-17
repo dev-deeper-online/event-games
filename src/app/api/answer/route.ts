@@ -16,7 +16,9 @@ export async function POST(request: Request) {
 
     const result = await submitAnswer(device, { matchId, question, choice, retryId }, receivedAt);
     if ("error" in result) {
-      if (result.stopped) await publishChanged(device.code);
+      if (result.change) {
+        await Promise.all([publishChanged(device.code), result.change === "completed" && publishLeaderboardChanged("quiz")]);
+      }
       return refuse(result);
     }
 
