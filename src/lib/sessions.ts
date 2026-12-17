@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
+import type { PoolClient } from "pg";
 import { millionFor, startMillionRound } from "./million";
 import { db, lockSession, transaction } from "./db";
 import { isPlayer, type GameType, type Role } from "./protocol/roles";
@@ -33,6 +34,23 @@ export async function createSession(gameType: GameType) {
 
 type Registration = { id: string; role: Role; name: string | null; ready_at: Date | null };
 
+/** The caller holds the device lock. An existing round keeps its countdown and progress. */
+async function ensureMillionRound(
+  client: PoolClient,
+  sessionId: string,
+  player: Registration,
+  name: string,
+  now: number,
+) {
+  const { rowCount: active } = await client.query(
+    "select 1 from million_rounds where session_id = $1 and player_device_id = $2 and completed_at is null",
+    [sessionId, player.id],
+  );
+  if (active && player.ready_at) return;
+  if (!active) await startMillionRound(client, sessionId, player.id, name, now);
+  await client.query("update devices set ready_at = $2 where id = $1", [player.id, new Date(now)]);
+}
+
 /** A browser can repeat a join with the same token, including after a lost response. */
 export async function joinSession(code: string, name: string, token: string): Promise<Refusal | { gameType: GameType }> {
   const { rows: [session] } = await db.query<{ id: string; game_type: GameType }>(
@@ -41,22 +59,34 @@ export async function joinSession(code: string, name: string, token: string): Pr
   );
   if (!session) return { error: "No session uses that code.", status: 404 };
 
-  const { rowCount } = await db.query(
-    `insert into devices (session_id, role, token_hash, name, seated_at)
-     values ($1, 'player', $2, $3, now())
-     on conflict (token_hash) do update set
-       name = excluded.name,
-       role = case when devices.role = 'guest' then 'player' else devices.role end,
-       ready_at = case when devices.role = 'guest' then null else devices.ready_at end,
-       seated_at = case when devices.role = 'guest' then excluded.seated_at else devices.seated_at end
-     where devices.session_id = excluded.session_id and devices.role <> 'display'`,
-    [session.id, hash(token), name],
-  );
-  if (!rowCount) return { error: "That device token cannot join this session.", status: 409 };
+  const register = async (client: Pick<PoolClient, "query">) => {
+    const { rows: [player] } = await client.query<Registration>(
+      `insert into devices (session_id, role, token_hash, name, seated_at)
+       values ($1, 'player', $2, $3, now())
+       on conflict (token_hash) do update set
+         name = excluded.name,
+         role = case when devices.role = 'guest' then 'player' else devices.role end,
+         ready_at = case when devices.role = 'guest' then null else devices.ready_at end,
+         seated_at = case when devices.role = 'guest' then excluded.seated_at else devices.seated_at end
+       where devices.session_id = excluded.session_id and devices.role <> 'display'
+       returning id, role, name, ready_at`,
+      [session.id, hash(token), name],
+    );
+    return player;
+  };
+
+  const player = session.game_type === "million"
+    ? await transaction(async (client) => {
+      const registered = await register(client);
+      if (registered) await ensureMillionRound(client, session.id, registered, name, Date.now());
+      return registered;
+    })
+    : await register(db);
+  if (!player) return { error: "That device token cannot join this session.", status: 409 };
   return { gameType: session.game_type };
 }
 
-/** Million starts on Ready. Quiz waits for the display to start all ready players together. */
+/** Quiz waits for the display to start. Ready also starts a round for previously registered Million players. */
 export async function markReady({ sessionId, deviceId, gameType }: Device, now: number): Promise<Refusal | null> {
   return transaction(async (client) => {
     if (gameType === "quiz") await lockSession(client, sessionId);
@@ -65,10 +95,11 @@ export async function markReady({ sessionId, deviceId, gameType }: Device, now: 
       [deviceId, sessionId],
     );
     if (!me?.name || !isPlayer(me.role)) return { error: "Join the session before you press Ready.", status: 409 };
-    if (me.ready_at) return null;
-
-    await client.query("update devices set ready_at = $2 where id = $1", [deviceId, new Date(now)]);
-    if (gameType === "million") await startMillionRound(client, sessionId, deviceId, me.name, now);
+    if (gameType === "million") {
+      await ensureMillionRound(client, sessionId, me, me.name, now);
+    } else if (!me.ready_at) {
+      await client.query("update devices set ready_at = $2 where id = $1", [deviceId, new Date(now)]);
+    }
     return null;
   });
 }

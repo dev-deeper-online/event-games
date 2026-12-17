@@ -36,6 +36,14 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
   const artwork = <GameArtwork gameType={gameType} display={display} inBrandHeader={display} />;
   const header = display ? <EventBrand>{artwork}</EventBrand> : <><EventBrand />{artwork}</>;
 
+  if (display && gameType === "million") return <>
+    {header}
+    <div className="idle">
+      <JoinPanel code={snapshot.code} />
+      <Leaderboard entries={leaderboard ?? []} gameType={gameType} />
+    </div>
+  </>;
+
   if (display && stopNotice) return <section className="match" role="status">{header}<h1>انتهت الجولة</h1>
     <p>{stopNotice.reason === "display" ? "أوقف المشرف الجولة." : "انقطع اتصال أحد اللاعبين."}</p></section>;
 
@@ -45,9 +53,7 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
       <div className="idle-aside">
         {match && <QuizMatch match={match} send={send} />}
         <JoinPanel code={snapshot.code} />
-        {gameType === "quiz" && (
-          <StartMatch readyCount={snapshot.seats.filter(({ role, ready }) => isPlayer(role) && ready).length} send={send} />
-        )}
+        <StartMatch readyCount={snapshot.seats.filter(({ role, ready }) => isPlayer(role) && ready).length} send={send} />
       </div>
       <Leaderboard entries={leaderboard ?? []} gameType={gameType} />
     </div>

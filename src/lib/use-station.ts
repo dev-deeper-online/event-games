@@ -1,6 +1,6 @@
 "use client";
 
-import { createClient, type PubSubClient } from "@ably/pubsub-device";
+import type { PubSubClient } from "@ably/pubsub-device";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { postJson } from "./api-client";
 import { channelName, eventChannelFor } from "./protocol/channels";
@@ -30,6 +30,7 @@ export function useStation(code: string, role: StationRole): Station & { send: S
     const token = localStorage.getItem(key);
     const headers = { authorization: `Bearer ${token}` };
     let realtime: PubSubClient | undefined;
+    let loadingRealtime = false;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     let latestRequest = 0;
     let stopped = false;
@@ -58,7 +59,12 @@ export function useStation(code: string, role: StationRole): Station & { send: S
         const snapshot: Snapshot = await response.json();
         // Replies can arrive out of order; only the newest request may win.
         if (stopped || request !== latestRequest) return;
-        if (snapshot.gameType === "quiz" && !realtime) connect();
+        if (snapshot.gameType === "quiz" && !realtime && !loadingRealtime) {
+          loadingRealtime = true;
+          void connect().catch(() => {
+            if (!stopped) update({ connection: "failed" });
+          }).finally(() => { loadingRealtime = false; });
+        }
         update(snapshot.gameType === "million" ? { snapshot, connection: "connected" } : { snapshot });
         const eventChannel = eventChannelFor(snapshot);
         if (eventChannel && realtime && !watchingEventResults) {
@@ -87,7 +93,9 @@ export function useStation(code: string, role: StationRole): Station & { send: S
       }
     };
 
-    const connect = () => {
+    const connect = async () => {
+      const { createClient } = await import("@ably/pubsub-device");
+      if (stopped) return;
       realtime = createClient({
         authCallback: async (_params, callback) => {
           try {
