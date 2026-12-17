@@ -11,8 +11,11 @@ const finishedEntries = {
          join sessions s on s.id = m.session_id
          join match_players player on player.match_id = m.id
          where m.completed_at is not null and s.game_type = 'quiz'`,
-  million: `select id::text as id, player_name as name, total as score
-            from million_rounds where completed_at is not null`,
+  // Keep the latest completed round per device, and keep each older round without a device ID.
+  million: `select distinct on (r.player_device_id, case when r.player_device_id is null then r.id end)
+              r.id::text as id, r.player_name as name, r.total as score
+            from million_rounds r where r.completed_at is not null
+            order by r.player_device_id, case when r.player_device_id is null then r.id end, r.round_number desc`,
 };
 
 export async function eventLeaderboard(gameType: GameType) {
