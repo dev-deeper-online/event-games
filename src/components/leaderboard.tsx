@@ -18,20 +18,23 @@ export function Leaderboard({ entries, gameType }: { entries: LeaderboardEntry[]
 
   return (
     <section aria-label="ترتيب المشاركين">
-      <ol className="leaderboard" aria-label="ترتيب المشاركين">
-        {entries.slice(0, 10).map(({ id, name, rank, score }) => (
-          <li key={id} data-rank={rank}>
-            <span className="leaderboard-rank">
-              {rank <= 3 ? (
-                <svg viewBox="0 0 24 24" role="img" aria-label={`المركز ${rank}`}>
-                  <path fill="currentColor" d="M2 6l5.5 4L12 3l4.5 7L22 6l-2.5 11h-15L2 6zm3 13h14v2H5z" />
-                </svg>
-              ) : rank}
-            </span>
-            <bdi title={name}>{name}</bdi>
-            <strong className="leaderboard-score numeric">{gameType === "million" ? formatPrize(score) : score}</strong>
-          </li>
-        ))}
+      <ol className="leaderboard" data-game={gameType} aria-label="ترتيب المشاركين">
+        {entries.slice(0, 10).map(({ id, name, rank, score }, index) => {
+          const displayRank = gameType === "quiz" ? index + 1 : rank;
+          return (
+            <li key={id} data-rank={displayRank}>
+              <span className="leaderboard-rank">
+                {displayRank <= 3 ? (
+                  <svg viewBox="0 0 24 24" role="img" aria-label={`المركز ${displayRank}`}>
+                    <path fill="currentColor" d="M2 6l5.5 4L12 3l4.5 7L22 6l-2.5 11h-15L2 6zm3 13h14v2H5z" />
+                  </svg>
+                ) : displayRank}
+              </span>
+              <bdi title={name}>{name}</bdi>
+              {gameType === "million" && <strong className="leaderboard-score numeric">{formatPrize(score)}</strong>}
+            </li>
+          );
+        })}
       </ol>
     </section>
   );
