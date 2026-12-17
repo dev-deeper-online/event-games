@@ -284,7 +284,7 @@ export async function refreshMatchConnection(sessionId: string, now: number, dev
   });
 }
 
-/** Accepts one answer per contestant. Timed questions award points when their time runs out. */
+/** Accepts one answer per contestant. Timed questions settle at the deadline or when everyone has answered. */
 export async function submitAnswer(
   { sessionId, gameType, role, deviceId }: Device,
   { matchId, question, choice, retryId }: Submission,
@@ -314,6 +314,14 @@ export async function submitAnswer(
         [matchId, question, player.player_id, choice === open.correct_choice, new Date(receivedAt)],
       );
       if (!rowCount) return { error: "You have already answered this question.", status: 409 };
+      const { rows: [{ answer_count }] } = await client.query<{ answer_count: number }>(
+        "select count(*)::int as answer_count from match_answers where match_id = $1 and position = $2",
+        [matchId, question],
+      );
+      if (answer_count === match.contestants.length) {
+        const change = await closeTimedQuestion(client, matchId, question, receivedAt);
+        if (change) return { completed: change === "completed" };
+      }
       return { completed: false, notifyStation: false as const };
     }
     if (!match.legacy && receivedAt - open.opens_at.getTime() >= questionDurationMs) {
