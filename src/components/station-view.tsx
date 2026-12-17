@@ -40,11 +40,12 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
   if (display && stopNotice) return <section className="match" role="status">{header}<h1>انتهت الجولة</h1>
     <p>{stopNotice.reason === "display" ? "أوقف المشرف الجولة." : "انقطع اتصال أحد اللاعبين."}</p></section>;
 
-  if (display && gameType === "million" && !running) return <>
+  if (display && !running) return <>
     {header}
-    <div className="idle million-idle">
-      <div className="million-idle-aside">
+    <div className="idle">
+      <div className="idle-aside">
         <Participants snapshot={snapshot} />
+        {match && <QuizMatch match={match} role={role} send={send} />}
         {millionRound && <MillionView round={millionRound} role={role} send={send} />}
         <JoinPanel code={snapshot.code} />
       </div>
@@ -60,7 +61,6 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
     {millionRound && <MillionView round={millionRound} role={role} send={send} replay={replay} />}
     {waiting && <Lobby snapshot={snapshot} send={send} />}
     {!millionRound && replay}
-    {display && !running && <div className="idle"><JoinPanel code={snapshot.code} />{leaderboard && <Leaderboard entries={leaderboard} gameType={gameType} />}</div>}
   </>;
 }
 

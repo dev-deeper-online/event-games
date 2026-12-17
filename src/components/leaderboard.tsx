@@ -20,7 +20,7 @@ export function Leaderboard({ entries, gameType }: { entries: LeaderboardEntry[]
     <section aria-label="ترتيب المشاركين">
       {entries.length ? (
         <ol className="leaderboard" aria-label="ترتيب المشاركين">
-          {entries.map(({ id, name, rank, score }) => (
+          {entries.slice(0, 10).map(({ id, name, rank, score }) => (
             <li key={id} data-rank={rank}>
               <span className="leaderboard-rank">
                 {rank <= 3 ? (
@@ -29,7 +29,7 @@ export function Leaderboard({ entries, gameType }: { entries: LeaderboardEntry[]
                   </svg>
                 ) : rank}
               </span>
-              <bdi title={gameType === "million" ? name : undefined}>{name}</bdi>
+              <bdi title={name}>{name}</bdi>
               <strong className="leaderboard-score numeric">{gameType === "million" ? formatPrize(score) : score}</strong>
             </li>
           ))}
