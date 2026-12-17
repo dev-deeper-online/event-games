@@ -78,6 +78,7 @@ button:disabled { opacity:.58; cursor:default; }
 .event-brand[data-has-artwork] > img { width:min(100%,14rem); max-height:none; }
 .event-brand[data-has-artwork] > img:last-child { width:min(100%,11rem); justify-self:end; }
 .event-brand[data-has-artwork] > .game-artwork { width:min(100%,17rem); }
+.event-brand[data-has-artwork] > .game-artwork[data-game="quiz"] { width:min(100%,21rem); }
 .idle { display:grid; grid-template-columns:minmax(14rem,.7fr) minmax(0,1.3fr); align-items:start; }
 .idle .join-panel { grid-row:span 2; }
 .idle:has(> .join-panel:only-child) { grid-template-columns: minmax(0, 34rem); justify-content:center; }
@@ -129,6 +130,7 @@ button:disabled { opacity:.58; cursor:default; }
  .game-artwork, .game-artwork[data-display] { width:min(38vw,12rem); }
  .game-artwork[data-game="million"] { width:min(38vw,8rem); }
  .event-brand[data-has-artwork] > .game-artwork { width:min(100%,7rem); }
+ .event-brand[data-has-artwork] > .game-artwork[data-game="quiz"] { width:min(100%,10rem); }
  main:has(> .event-brand + .game-artwork) { gap:.5rem; padding-block:.4rem; }
  main:has(> .event-brand + .game-artwork) .lobby { gap:.5rem; padding:.7rem; }
 }
