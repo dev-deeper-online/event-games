@@ -22,6 +22,12 @@ export const tokenRequestFor = (device: Device) => {
   });
 };
 
+/** Ids of the devices connected to a session's live channel right now. */
+export async function presentDeviceIds(code: string) {
+  const { items } = await ably().channels.get(channelName(code)).presence.get();
+  return new Set(items.map((member) => member.clientId));
+}
+
 export const publishChanged = (code: string) => publishSnapshotChange(channelName(code));
 
 export const publishLeaderboardChanged = (gameType: GameType) => publishSnapshotChange(leaderboardChannel(gameType));
