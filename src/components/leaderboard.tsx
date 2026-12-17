@@ -3,6 +3,19 @@ import type { GameType } from "@/lib/protocol/roles";
 import type { LeaderboardEntry } from "@/lib/protocol/snapshot";
 
 export function Leaderboard({ entries, gameType }: { entries: LeaderboardEntry[]; gameType: GameType }) {
+  if (!entries.length && gameType === "million") {
+    return (
+      <section className="leaderboard-empty" aria-label="نتائج الجولات">
+        <span className="leaderboard-empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M5 3h14M5 21h14M7 3v3a4 4 0 0 0 1.2 2.8L12 12l3.8-3.2A4 4 0 0 0 17 6V3M7 21v-3a4 4 0 0 1 1.2-2.8L12 12l3.8 3.2A4 4 0 0 1 17 18v3M8 19l4-3 4 3" />
+          </svg>
+        </span>
+        <p>مستنيين نتيجة أول جولة</p>
+      </section>
+    );
+  }
+
   return (
     <section aria-label="ترتيب المشاركين">
       {entries.length ? (
@@ -22,7 +35,7 @@ export function Leaderboard({ entries, gameType }: { entries: LeaderboardEntry[]
           ))}
         </ol>
       ) : (
-        <p>{gameType === "million" ? "لا توجد جولات مكتملة بعد." : "لا توجد مباريات مكتملة بعد."}</p>
+        <p>لا توجد مباريات مكتملة بعد.</p>
       )}
     </section>
   );
