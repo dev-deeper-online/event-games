@@ -127,21 +127,12 @@ export function QuizMatch({ match, send }: { match: Match; send: Send }) {
   if (match.phase === "countdown") {
     return <QuestionCountdown startsInMs={match.startsInMs} />;
   }
-  if (match.phase === "complete") {
+  if (match.phase === "complete" && player) {
     return (
       <section className="match">
         <h2>انتهت المباراة</h2>
-        {player ? (
-          <>
-            <PlayerAnswerFeedback match={match} />
-            <Scores score={player.score} />
-          </>
-        ) : (
-          <>
-            <p className="eyebrow">نتيجة السؤال الأخير</p>
-            <Outcomes match={match} />
-          </>
-        )}
+        <PlayerAnswerFeedback match={match} />
+        <Scores score={player.score} />
       </section>
     );
   }

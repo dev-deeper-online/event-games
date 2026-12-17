@@ -56,6 +56,7 @@ export const matchRefreshInMs = () => Math.min(2000, Math.floor(content.disconne
 const connectedUntil = (now: number) => new Date(now + matchRefreshInMs() + content.disconnectGraceSeconds * 1000);
 const stopNoticeMs = 5000;
 const questionDurationMs = 30_000;
+const finalResultDurationMs = 30_000;
 
 const pointsAfter = (elapsedMs: number) => {
   const { start, lostPerSecond, floor } = content.scoring;
@@ -435,7 +436,18 @@ export async function quizFor(sessionId: string, role: Role, deviceId: string, n
   }
   const view = { ...match, question: { number: shown.position, prompt: shown.prompt, choices: shown.choices }, outcomes };
   const result = { scorer: shown.scorer, points: shown.points };
-  if (shown.completed_at) return { match: { ...view, phase: "complete", result }, stopNotice: null };
+  if (shown.completed_at) {
+    const remainingMs = shown.completed_at.getTime() + finalResultDurationMs - now;
+    return {
+      match: {
+        ...view,
+        phase: "complete",
+        result,
+        ...(role === "display" && remainingMs > 0 ? { finalResultRemainingMs: remainingMs } : {}),
+      },
+      stopNotice: null,
+    };
+  }
   if (shown.closed_at) return { match: { ...view, phase: "closed", result, nextInMs: waitMs }, stopNotice: null };
   const closesInMs = "player1" in shown.players ? undefined : Math.max(0, questionDurationMs + waitMs);
   const hasAnswered = shown.timed_answers && shown.my_player_id ? shown.my_answered : undefined;

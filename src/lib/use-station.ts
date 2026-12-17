@@ -74,12 +74,13 @@ export function useStation(code: string, role: StationRole): Station & { send: S
           results.subscribe("changed", () => void refresh()).catch(console.error);
         }
         // Refresh during a match to renew the player's connection and detect an expired deadline.
-        // A scheduled question, the end of a countdown or of a stop notice can call for an earlier refresh.
+        // Refresh sooner when a question, countdown, final result or stop notice is due to end.
         const nextRefresh = Math.min(
           snapshot.refreshInMs ?? Infinity,
           snapshot.match?.phase === "closed" ? snapshot.match.nextInMs : Infinity,
           snapshot.match?.phase === "countdown" ? snapshot.match.startsInMs : Infinity,
           snapshot.match?.phase === "open" ? snapshot.match.closesInMs ?? Infinity : Infinity,
+          snapshot.match?.phase === "complete" ? snapshot.match.finalResultRemainingMs ?? Infinity : Infinity,
           snapshot.millionRound?.phase === "countdown" ? snapshot.millionRound.startsInMs : Infinity,
           snapshot.millionRound?.phase === "closed" ? snapshot.millionRound.nextInMs : Infinity,
           snapshot.stopNotice?.remainingMs ?? Infinity,

@@ -47,7 +47,7 @@ export type Match = {
       | { phase: "open"; canAnswer: boolean; retryId?: string; closesInMs?: number; hasAnswered?: boolean }
       /** `nextInMs` is how long until the next question opens; devices fetch a snapshot then. */
       | { phase: "closed"; result: QuestionResult; nextInMs: number }
-      | { phase: "complete"; result: QuestionResult }
+      | { phase: "complete"; result: QuestionResult; finalResultRemainingMs?: number }
     ))
 );
 

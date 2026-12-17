@@ -31,6 +31,7 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
   const display = role === "display";
   const round = match ?? millionRound;
   const running = round !== null && round.phase !== "complete";
+  const showingFinalResult = match?.phase === "complete" && match.finalResultRemainingMs !== undefined;
   const waiting = !display && round === null;
   const replay = role === "guest" && !waiting ? <PlayAgain snapshot={snapshot} send={send} /> : null;
   const artwork = <GameArtwork gameType={gameType} display={display} inBrandHeader={display} />;
@@ -47,11 +48,10 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
   if (display && stopNotice) return <section className="match" role="status">{header}<h1>انتهت الجولة</h1>
     <p>{stopNotice.reason === "display" ? "أوقف المشرف الجولة." : "انقطع اتصال أحد اللاعبين."}</p></section>;
 
-  if (display && !running) return <>
+  if (display && !running && !showingFinalResult) return <>
     {header}
     <div className="idle">
       <div className="idle-aside">
-        {match && <QuizMatch match={match} send={send} />}
         <JoinPanel code={snapshot.code} />
         <StartMatch readyCount={snapshot.seats.filter(({ role, ready }) => isPlayer(role) && ready).length} send={send} />
       </div>
@@ -64,7 +64,7 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
     <div className="idle">
       <div className="idle-aside">
         <JoinPanel code={snapshot.code} />
-        <StopMatch key={match.id} matchId={match.id} send={send} />
+        {match.phase !== "complete" && <StopMatch key={match.id} matchId={match.id} send={send} />}
       </div>
       <div className="quiz-live">
         <Participants match={match} />
