@@ -12,6 +12,11 @@ import type { Refusal } from "./refusal";
 const content = { ...settings, questions: questionBanks.millionChallenge };
 export { content as millionContent };
 
+const roundQuestionMix = [
+  { difficulty: "easy-medium", count: 3 },
+  { difficulty: "hard", count: 2 },
+];
+
 /** Throws when the content file would produce a broken round. Runs on import, so a mistake fails the build. */
 export function checkContent({
   questionsPerRound, prizes, pauseSeconds, countdownSeconds = 3, abandonSeconds = 60, questions,
@@ -20,8 +25,8 @@ export function checkContent({
   const amount = (value: number) => Number.isFinite(value) && value >= 0;
 
   check(
-    Number.isInteger(questionsPerRound) && questionsPerRound >= 1 && questionsPerRound <= questions.length,
-    "questionsPerRound must be a whole number from 1 to the number of questions",
+    questionsPerRound === roundQuestionMix.reduce((total, { count }) => total + count, 0),
+    "questionsPerRound must match the difficulty counts",
   );
   check(
     Array.isArray(prizes) && prizes.length === questionsPerRound &&
@@ -32,14 +37,19 @@ export function checkContent({
   check(amount(countdownSeconds), "countdownSeconds must be zero or more");
   check(amount(abandonSeconds), "abandonSeconds must be zero or more");
   check(new Set(questions.map((question) => question.prompt)).size === questions.length, "every prompt must be different");
-  for (const { prompt, choices, answer } of questions) {
+  for (const { prompt, choices, answer, difficulty } of questions) {
     check(typeof prompt === "string" && prompt.trim() !== "", "every question needs a prompt");
-    check(choices.length >= 2 && choices.every((choice) => typeof choice === "string" && choice.trim() !== ""),
+    check(roundQuestionMix.some((group) => group.difficulty === difficulty), `"${prompt}" needs a valid difficulty`);
+    check(Array.isArray(choices) && choices.length >= 2 && choices.every((choice) => typeof choice === "string" && choice.trim() !== ""),
       `"${prompt}" needs at least two choices, none of them blank`);
     check(
       Number.isInteger(answer) && answer >= 0 && answer < choices.length,
       `"${prompt}" needs an answer between 0 and ${choices.length - 1}`,
     );
+  }
+  for (const { difficulty, count } of roundQuestionMix) {
+    check(questions.filter((question) => question.difficulty === difficulty).length >= count,
+      `the ${difficulty} pool needs at least ${count} questions`);
   }
 }
 checkContent(content);
@@ -66,7 +76,10 @@ export async function startMillionRound(
      values ($1, $2, $3, $4) returning id`,
     [sessionId, playerName, content.prizes, playerId],
   );
-  const questions = draw(content.questions, content.questionsPerRound).map(({ prompt, choices, answer }, index) => ({
+  const drawn = roundQuestionMix.flatMap(({ difficulty, count }) =>
+    draw(content.questions.filter((question) => question.difficulty === difficulty), count),
+  );
+  const questions = drawn.map(({ prompt, choices, answer }, index) => ({
     position: index + 1, prompt, choices, correct_choice: answer, prize: content.prizes[index],
   }));
   await client.query(

@@ -139,6 +139,7 @@
   ],
   "millionChallenge": [
     {
+      "difficulty": "easy-medium",
       "prompt": "مبيعات Glade عندك زادت 10%، لكن السوق نما 20% في نفس الفترة. إيه اللي حصل لحصتك السوقية بافتراض نفس نطاق القياس؟",
       "choices": [
         "زادت",
@@ -149,7 +150,8 @@
       "answer": 1
     },
     {
-      "prompt": "أنهي مجموعة براندات من دول كلها تابعة لـSC Johnson؟",
+      "difficulty": "easy-medium",
+      "prompt": "أنهي مجموعة براندات من دول كلها تابعة لـ SC Johnson؟",
       "choices": [
         "Raid – Glade – Pledge – Duck",
         "Raid – Febreze – Pledge – Windex",
@@ -159,6 +161,7 @@
       "answer": 0
     },
     {
+      "difficulty": "easy-medium",
       "prompt": "أنهي جملة من دول مرتبطة بهوية SC Johnson العالمية؟",
       "choices": [
         "A Family Company at Work for a Better World",
@@ -169,6 +172,7 @@
       "answer": 0
     },
     {
+      "difficulty": "easy-medium",
       "prompt": "أنهي مجموعة من دول بتجمع المبادرات الأساسية لنمو Glade في مصر؟",
       "choices": [
         "Oud Distribution – Multispray Visibility – Reeds Expansion",
@@ -179,6 +183,7 @@
       "answer": 0
     },
     {
+      "difficulty": "easy-medium",
       "prompt": "إيه اللي يميّز مفهوم الجودة في شركة عالمية زي SC Johnson؟",
       "choices": [
         "الاعتماد على شكل العبوة وسعرها",
@@ -189,6 +194,7 @@
       "answer": 2
     },
     {
+      "difficulty": "easy-medium",
       "prompt": "لو منتج جديد بيحقق أداء ممتاز، إيه اللي لازم يتراجع قبل ما ينزل السوق؟",
       "choices": [
         "مدى توافر مواد الدعاية",
@@ -199,6 +205,7 @@
       "answer": 1
     },
     {
+      "difficulty": "easy-medium",
       "prompt": "إيه الهدف الأساسي من توضيح طريقة الاستخدام والتحذيرات على العبوة؟",
       "choices": [
         "زيادة المعلومات التسويقية",
@@ -209,6 +216,7 @@
       "answer": 1
     },
     {
+      "difficulty": "easy-medium",
       "prompt": "لو منتج ناجح بالفعل، ليه شركة زي SC Johnson تفضل تستثمر في تطويره؟",
       "choices": [
         "عشان تغيّر شكله كل سنة",
@@ -219,6 +227,7 @@
       "answer": 1
     },
     {
+      "difficulty": "easy-medium",
       "prompt": "لما شركة بتشتغل في أسواق ودول مختلفة، إيه التوازن الأهم في تطوير منتجاتها؟",
       "choices": [
         "نفس المنتج ونفس التعليمات في كل بلد بدون مراجعة",
@@ -229,6 +238,7 @@
       "answer": 2
     },
     {
+      "difficulty": "easy-medium",
       "prompt": "أول منتج طورته SC Johnson استجابةً لطلبات العملاء بعد تأسيسها كان إيه؟",
       "choices": [
         "ملمع للأرضيات الخشبية",
@@ -239,6 +249,7 @@
       "answer": 0
     },
     {
+      "difficulty": "easy-medium",
       "prompt": "كام جيل من عيلة Johnson قاد الشركة لحد النهارده؟",
       "choices": [
         "3 أجيال",
@@ -249,6 +260,7 @@
       "answer": 2
     },
     {
+      "difficulty": "hard",
       "prompt": "أنهي براند من دول أطلقته SC Johnson سنة 1957؟",
       "choices": [
         "OFF!",
@@ -259,6 +271,7 @@
       "answer": 0
     },
     {
+      "difficulty": "hard",
       "prompt": "في سنة 2003، SC Johnson وسّعت محفظة مكافحة الحشرات بالاستحواذ على بيزنس من أنهي شركة؟",
       "choices": [
         "Bayer",
@@ -269,6 +282,7 @@
       "answer": 0
     },
     {
+      "difficulty": "hard",
       "prompt": "ويندكس بدأ سنة 1936 كمنتج لتنضيف إيه تحديدًا؟",
       "choices": [
         "شبابيك البيوت",
@@ -279,6 +293,7 @@
       "answer": 1
     },
     {
+      "difficulty": "hard",
       "prompt": "حسب التاريخ الرسمي للشركة، SC Johnson بتخصص كام من أرباحها قبل الضرائب للأعمال الخيرية سنويًا؟",
       "choices": [
         "1%",
@@ -289,7 +304,8 @@
       "answer": 2
     },
     {
-      "prompt": "تفتكروا SC Johnson عندها بتبيع منتجاتها في كام دولة حول العالم؟",
+      "difficulty": "hard",
+      "prompt": "تفتكروا SC Johnson بتبيع منتجاتها في كام دولة حول العالم؟",
       "choices": [
         "أكتر من 40 دولة",
         "أكتر من 55 دولة",
@@ -299,7 +315,8 @@
       "answer": 2
     },
     {
-      "prompt": "في مركز أبحاث الحشرات التابع لـSC Johnson، فيه تقريبًا كام نوع من الحشرات بيتم تربيتها لأغراض البحث؟",
+      "difficulty": "hard",
+      "prompt": "في مركز أبحاث الحشرات التابع لـ SC Johnson، فيه تقريبًا كام نوع من الحشرات بيتم تربيتها لأغراض البحث؟",
       "choices": [
         "10 أنواع",
         "15 نوع",
@@ -309,6 +326,7 @@
       "answer": 2
     },
     {
+      "difficulty": "hard",
       "prompt": "خبرة SC Johnson في أبحاث الحشرات بتمتد لأكتر من كام سنة؟",
       "choices": [
         "30 سنة",
@@ -319,6 +337,7 @@
       "answer": 3
     },
     {
+      "difficulty": "hard",
       "prompt": "أكبر مصنع عالمي لشركة SC Johnson، المعروف باسم Waxdale، موجود فين؟",
       "choices": [
         "هولندا",
@@ -329,6 +348,7 @@
       "answer": 1
     },
     {
+      "difficulty": "easy-medium",
       "prompt": "إيه اللي بيخلي العلاقة بين SC Johnson والموزعين شراكة طويلة المدى؟",
       "choices": [
         "التركيز على تحقيق تارجت شهر واحد",
