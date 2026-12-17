@@ -124,8 +124,10 @@ button:disabled { opacity:.58; cursor:default; }
 .answer-feedback strong { font-size:clamp(1.15rem,2.7vw,1.45rem); }
 .million-result-panel { min-height:clamp(8rem,33svh,18rem); justify-content:center; }
 .countdown { font-size:clamp(3rem,10vw,6rem); text-align:center; color:#ff5d68; font-variant-numeric:tabular-nums; }
-.outcomes { display:flex; flex-direction:column; gap:.4rem; list-style:none; }
-.outcomes li { padding:.5rem .75rem; border-radius:.65rem; background:#18171dcc; }
+.outcomes { display:flex; flex-direction:column; gap:.3rem; list-style:none; }
+.outcomes li { padding:.35rem .55rem; border-radius:.65rem; background:#18171dcc; font-size:.92rem; line-height:1.4; }
+.outcomes strong { margin-inline-end:.35rem; }
+.outcomes bdi { color:var(--text); }
 .outcomes [data-kind=wrong] { color:var(--bad); }
 .outcomes [data-kind=scored] { color:var(--good); }
 @media (max-width:700px) {

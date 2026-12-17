@@ -6,7 +6,11 @@ import type { LeaderboardEntry } from "./protocol/snapshot";
 const finishedEntries = {
   quiz: `select m.id::text || '/' || case player.player_id
            when 'player1' then '1' when 'player2' then '2' else player.player_id end as id,
-           player.name, player.score
+           player.name,
+           case when m.timed_answers then player.score else (
+             select count(*)::int from match_questions question
+             where question.match_id = m.id and question.scorer = player.player_id
+           ) end as score
          from matches m
          join sessions s on s.id = m.session_id
          join match_players player on player.match_id = m.id

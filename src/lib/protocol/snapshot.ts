@@ -24,7 +24,7 @@ export type Snapshot = {
 
 export type StopReason = "display" | "disconnect";
 
-/** Who took a closed question. The correct choice is deliberately never part of it. */
+/** Award from an older first-correct question. Timed questions report awards in their outcomes. */
 export type QuestionResult = { scorer: string | null; points: number };
 
 /** What happened to one answer. Never says which choice was picked or which was right. */
@@ -34,16 +34,17 @@ export type Match = {
   id: string;
   players: Record<string, { name: string; score: number }>;
   myPlayerId?: string;
+  answerMode?: "timed";
   questionCount: number;
 } & (
   /** All players are Ready. `startsInMs` is how long until the first question opens. */
   | { phase: "countdown"; startsInMs: number }
   | ({
       question: { number: number; prompt: string; choices: string[] };
-      /** Every answer to the shown question in the order it arrived, so a skipped snapshot loses nothing. */
+      /** Answers in arrival order. Timed questions reveal these only after closing. */
       outcomes: Outcome[];
     } & (
-      | { phase: "open"; canAnswer: boolean; retryId?: string; closesInMs?: number }
+      | { phase: "open"; canAnswer: boolean; retryId?: string; closesInMs?: number; hasAnswered?: boolean }
       /** `nextInMs` is how long until the next question opens; devices fetch a snapshot then. */
       | { phase: "closed"; result: QuestionResult; nextInMs: number }
       | { phase: "complete"; result: QuestionResult }

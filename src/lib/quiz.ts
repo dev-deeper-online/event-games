@@ -84,14 +84,14 @@ export async function startGroupMatch({ sessionId, role, gameType }: Device, now
     if (players.length < 2) return { error: "At least two players need to be ready.", status: 409 };
 
     const { rows: [match] } = await client.query<{ id: string }>(
-      "insert into matches (session_id) values ($1) returning id",
+      "insert into matches (session_id, timed_answers) values ($1, true) returning id",
       [sessionId],
     );
     await client.query(
-      `insert into match_players (match_id, player_id, device_id, name, connected_until)
-       select $1, player.id::text, player.id, player.name, $4
+      `insert into match_players (match_id, player_id, device_id, name)
+       select $1, player.id::text, player.id, player.name
        from unnest($2::uuid[], $3::text[]) as player(id, name)`,
-      [match.id, players.map(({ id }) => id), players.map(({ name }) => name), connectedUntil(now)],
+      [match.id, players.map(({ id }) => id), players.map(({ name }) => name)],
     );
     await client.query(
       "update sessions set quiz_stop_reason = null, quiz_stopped_at = null where id = $1 and quiz_stopped_at is not null",
@@ -134,8 +134,8 @@ async function discardMatch(client: PoolClient, sessionId: string, matchId: stri
 async function lockRunningMatch(client: PoolClient, sessionId: string) {
   // Keep the same lock order as Ready and start.
   await lockSession(client, sessionId);
-  const { rows: [match] } = await client.query<{ id: string }>(
-    "select id from matches where session_id = $1 and completed_at is null for update",
+  const { rows: [match] } = await client.query<{ id: string; timed_answers: boolean }>(
+    "select id, timed_answers from matches where session_id = $1 and completed_at is null for update",
     [sessionId],
   );
   if (!match) return null;
@@ -220,6 +220,28 @@ async function closeQuestion(
       [matchId, scorer, points],
     );
   }
+  return advanceMatch(client, matchId, position, now);
+}
+
+async function closeTimedQuestion(client: PoolClient, matchId: string, position: number, now: number) {
+  const closed = await client.query(
+    "update match_questions set closed_at = $3 where match_id = $1 and position = $2 and closed_at is null",
+    [matchId, position, new Date(now)],
+  );
+  if (!closed.rowCount) return null;
+  await client.query(
+    `update match_players player set score = player.score + 1
+     from match_answers answer
+     where answer.match_id = $1 and answer.position = $2 and answer.correct
+       and player.match_id = answer.match_id and player.player_id = answer.player_id`,
+    [matchId, position],
+  );
+  return advanceMatch(client, matchId, position, now);
+}
+
+async function advanceMatch(
+  client: PoolClient, matchId: string, position: number, now: number,
+): Promise<"advanced" | "completed"> {
   const { rowCount: hasNext } = await client.query(
     "update match_questions set opens_at = $3 where match_id = $1 and position = $2",
     [matchId, position + 1, new Date(now + content.pauseSeconds * 1000)],
@@ -232,52 +254,68 @@ async function closeQuestion(
 
 export type QuizChange = "stopped" | "advanced" | "completed";
 
-/** Renews the authenticated contestant's deadline and advances a question if nobody can still answer. */
+/** Renews the contestant's connection and advances a question when its rules allow. */
 export async function refreshMatchConnection(sessionId: string, now: number, deviceId?: string): Promise<QuizChange | null> {
   return transaction(async (client) => {
     const match = await lockRunningMatch(client, sessionId);
     if (!match) return null;
-    if (matchDisconnected(match, now)) {
-      await discardMatch(client, sessionId, match.id, "disconnect", now);
-      return "stopped";
-    }
+    if (!match.timed_answers) {
+      if (matchDisconnected(match, now)) {
+        await discardMatch(client, sessionId, match.id, "disconnect", now);
+        return "stopped";
+      }
 
-    // Old in-flight matches may have no stored deadline. Give those players an initial grace period.
-    for (const player of match.contestants) {
-      if (!player.connected_until || player.device_id === deviceId) await renewConnection(client, match.id, player, now);
+      // Old in-flight matches may have no stored deadline. Give those players an initial grace period.
+      for (const player of match.contestants) {
+        if (!player.connected_until || player.device_id === deviceId) await renewConnection(client, match.id, player, now);
+      }
     }
 
     const question = await openQuestion(client, match.id);
     if (!question || question.opens_at.getTime() > now) return null;
-    const timedOut = !match.legacy && now - question.opens_at.getTime() >= questionDurationMs;
-    if (timedOut || allConnectedAnswered(match.contestants, question.locked_out, now)) {
+    const timedOut = now - question.opens_at.getTime() >= questionDurationMs;
+    if (match.timed_answers) {
+      return timedOut ? closeTimedQuestion(client, match.id, question.position, now) : null;
+    }
+    if ((!match.legacy && timedOut) || allConnectedAnswered(match.contestants, question.locked_out, now)) {
       return closeQuestion(client, match.id, question.position, question.locked_out, now, null, 0);
     }
     return null;
   });
 }
 
-/** Accepts one answer per contestant. The first correct answer closes the question and awards points. */
+/** Accepts one answer per contestant. Timed questions award points when their time runs out. */
 export async function submitAnswer(
   { sessionId, gameType, role, deviceId }: Device,
   { matchId, question, choice, retryId }: Submission,
   receivedAt: number,
-): Promise<(Refusal & { change?: QuizChange }) | { completed: boolean }> {
+): Promise<(Refusal & { change?: QuizChange }) | { completed: boolean; notifyStation?: false }> {
   if (role === "guest") return notOpen;
   if (gameType !== "quiz" || !isPlayer(role)) return { error: "Only quiz players can answer.", status: 403 };
 
   return transaction(async (client) => {
-    // The lock serializes attempts. The points still reflect server arrival time.
+    // Serialize attempts and closure so the tally includes each accepted answer exactly once.
     const match = await lockRunningMatch(client, sessionId);
     const player = match?.contestants.find((contestant) => contestant.device_id === deviceId);
     if (!match || match.id !== matchId || !player) return notOpen;
-    if (matchDisconnected(match, receivedAt)) {
+    if (!match.timed_answers && matchDisconnected(match, receivedAt)) {
       await discardMatch(client, sessionId, match.id, "disconnect", receivedAt);
       return { ...notOpen, change: "stopped" };
     }
 
     const open = await openQuestion(client, matchId);
     if (!open || open.position !== question || open.opens_at.getTime() > receivedAt) return notOpen;
+    if (match.timed_answers) {
+      if (receivedAt - open.opens_at.getTime() >= questionDurationMs) return notOpen;
+      if (choice < 0 || choice >= open.choice_count) return { error: "That choice does not exist.", status: 400 };
+      const { rowCount } = await client.query(
+        `insert into match_answers (match_id, position, player_id, correct, submitted_at)
+         values ($1, $2, $3, $4, $5) on conflict (match_id, position, player_id) do nothing`,
+        [matchId, question, player.player_id, choice === open.correct_choice, new Date(receivedAt)],
+      );
+      if (!rowCount) return { error: "You have already answered this question.", status: 409 };
+      return { completed: false, notifyStation: false as const };
+    }
     if (!match.legacy && receivedAt - open.opens_at.getTime() >= questionDurationMs) {
       const change = await closeQuestion(client, matchId, question, open.locked_out, receivedAt, null, 0);
       return { ...notOpen, change };
@@ -305,8 +343,11 @@ export async function submitAnswer(
 
 type MatchRow = {
   id: string;
+  timed_answers: boolean;
   players: Match["players"];
   my_player_id: string | null;
+  my_answered: boolean;
+  revealed_answers: Outcome[] | null;
   completed_at: Date | null;
   question_count: number;
   position: number;
@@ -326,12 +367,24 @@ export async function quizFor(sessionId: string, role: Role, deviceId: string, n
     MatchRow | { id: null; quiz_stopped_at: Date | null; quiz_stop_reason: StopReason | null }
   >(
     `select s.quiz_stopped_at, s.quiz_stop_reason,
-       m.id, m.completed_at, roster.players, roster.my_player_id,
+       m.id, m.completed_at, m.timed_answers, roster.players, roster.my_player_id,
        (select count(*)::int from match_questions where match_id = m.id) as question_count,
-       q.position, q.prompt, q.choices, q.opens_at, q.closed_at, q.locked_out, q.scorer, q.points, q.retry_id
+       q.position, q.prompt, q.choices, q.opens_at, q.closed_at, q.locked_out, q.scorer, q.points, q.retry_id,
+       exists (
+         select 1 from match_answers answer
+         where answer.match_id = m.id and answer.position = q.position and answer.player_id = roster.my_player_id
+       ) as my_answered,
+       case when m.timed_answers and q.closed_at is not null then (
+         select jsonb_agg(jsonb_build_object(
+           'id', concat(q.position, '-', answer.player_id), 'player', answer.player_id,
+           'kind', case when answer.correct then 'scored' else 'wrong' end,
+           'points', answer.correct::int
+         ) order by answer.submitted_at, answer.player_id)
+         from match_answers answer where answer.match_id = m.id and answer.position = q.position
+       ) end as revealed_answers
      from sessions s
      left join lateral (
-       select id, completed_at from matches where session_id = s.id and (
+       select id, completed_at, timed_answers from matches where session_id = s.id and (
          case when $2::uuid is null then s.quiz_stop_reason is null else ($3 or completed_at is null)
            and exists (select 1 from match_players where match_id = matches.id and device_id = $2) end
        ) order by created_at desc limit 1
@@ -361,14 +414,15 @@ export async function quizFor(sessionId: string, role: Role, deviceId: string, n
     id: shown.id,
     players: shown.players,
     ...(shown.my_player_id ? { myPlayerId: shown.my_player_id } : {}),
+    ...(shown.timed_answers ? { answerMode: "timed" as const } : {}),
     questionCount: shown.question_count,
   };
   if (!previous?.id && waitMs > 0) return { match: { ...match, phase: "countdown", startsInMs: waitMs }, stopNotice: null };
 
-  const outcomes: Outcome[] = shown.locked_out.map((player, index) => ({
+  const outcomes: Outcome[] = shown.timed_answers ? shown.revealed_answers ?? [] : shown.locked_out.map((player, index) => ({
     id: `${shown.position}-${index}`, player, kind: "wrong",
   }));
-  if (shown.scorer) {
+  if (!shown.timed_answers && shown.scorer) {
     outcomes.push({ id: `${shown.position}-${outcomes.length}`, player: shown.scorer, kind: "scored", points: shown.points });
   }
   const view = { ...match, question: { number: shown.position, prompt: shown.prompt, choices: shown.choices }, outcomes };
@@ -376,12 +430,14 @@ export async function quizFor(sessionId: string, role: Role, deviceId: string, n
   if (shown.completed_at) return { match: { ...view, phase: "complete", result }, stopNotice: null };
   if (shown.closed_at) return { match: { ...view, phase: "closed", result, nextInMs: waitMs }, stopNotice: null };
   const closesInMs = "player1" in shown.players ? undefined : Math.max(0, questionDurationMs + waitMs);
-  const canAnswer = isPlayer(role) && !!shown.my_player_id && !shown.locked_out.includes(shown.my_player_id) && closesInMs !== 0;
+  const hasAnswered = shown.timed_answers && shown.my_player_id ? shown.my_answered : undefined;
+  const canAnswer = isPlayer(role) && !!shown.my_player_id && !hasAnswered && !shown.locked_out.includes(shown.my_player_id) && closesInMs !== 0;
   return {
     match: {
       ...view,
       phase: "open",
       canAnswer,
+      ...(hasAnswered !== undefined ? { hasAnswered } : {}),
       ...(closesInMs !== undefined ? { closesInMs } : {}),
       ...(canAnswer && shown.retry_id ? { retryId: shown.retry_id } : {}),
     },

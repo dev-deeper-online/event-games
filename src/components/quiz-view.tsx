@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { Fragment, useState, useTransition } from "react";
 import { AnswerFeedback, QuestionCard, QuestionChoices, QuestionCountdown } from "@/components/game-question";
 import type { Match, ShownMatch } from "@/lib/protocol/snapshot";
 import type { Send } from "@/lib/use-station";
@@ -49,16 +49,20 @@ export function StartMatch({ readyCount, send }: { readyCount: number; send: Sen
   );
 }
 
-type Played = Extract<Match, { result: unknown }>;
-
-function lastQuestion({ players, result }: Played) {
-  if (!result.scorer) return "لا نقاط هذه المرة";
-  return <><bdi>{players[result.scorer].name}</bdi> يحصل على <bdi className="numeric">{result.points}</bdi> نقطة</>;
-}
-
 function PlayerAnswerFeedback({ match }: { match: ShownMatch }) {
-  if (match.phase !== "open" && match.result.scorer === match.myPlayerId) {
-    return <AnswerFeedback correct>حصلت على <bdi className="numeric">{match.result.points}</bdi> نقطة.</AnswerFeedback>;
+  if (match.phase === "open" && match.answerMode === "timed") {
+    return match.hasAnswered && <p className="hint" role="status">تم تسجيل إجابتك</p>;
+  }
+
+  const scored = match.outcomes.find((outcome) => outcome.player === match.myPlayerId && outcome.kind === "scored");
+  const legacyPoints = match.phase !== "open" && match.result.scorer === match.myPlayerId ? match.result.points : null;
+  const points = scored ? scored.points ?? 1 : legacyPoints;
+  if (points !== null) {
+    return (
+      <AnswerFeedback correct>
+        {points === 1 ? "حصلت على نقطة واحدة." : <>حصلت على <bdi className="numeric">{points}</bdi> نقطة.</>}
+      </AnswerFeedback>
+    );
   }
 
   const answeredWrong = match.outcomes.some((outcome) => outcome.player === match.myPlayerId && outcome.kind === "wrong");
@@ -70,16 +74,41 @@ function PlayerAnswerFeedback({ match }: { match: ShownMatch }) {
     );
   }
 
-  return match.phase !== "open" && <p className="hint" role="status">{lastQuestion(match)}</p>;
+  if (match.phase === "open") return null;
+  if (match.answerMode === "timed") return <p className="hint" role="status">لم تجب عن هذا السؤال.</p>;
+
+  const { scorer, points: otherPoints } = match.result;
+  return (
+    <p className="hint" role="status">
+      {scorer ? <><bdi>{match.players[scorer].name}</bdi> يحصل على <bdi className="numeric">{otherPoints}</bdi> نقطة</> : "لا نقاط هذه المرة"}
+    </p>
+  );
 }
 
-/** Every answer to the question so far, wrong or scoring. The choice itself is never part of it. */
 function Outcomes({ match }: { match: ShownMatch }) {
-  if (!match.outcomes.length) return null;
+  if (match.phase === "open" && (match.answerMode === "timed" || !match.outcomes.length)) return null;
+
+  const correct = match.outcomes.filter(({ kind }) => kind === "scored").map(({ player }) => player);
+  const incorrect = match.outcomes.filter(({ kind }) => kind === "wrong").map(({ player }) => player);
+  if (!correct.length && match.phase !== "open" && match.result.scorer) correct.push(match.result.scorer);
+  if (!correct.length && !incorrect.length) return <p className="hint" role="status">لم تصل أي إجابات.</p>;
+
+  const groups = [
+    { kind: "scored", label: "إجابات صحيحة", players: correct },
+    { kind: "wrong", label: "إجابات غير صحيحة", players: incorrect },
+  ];
+
   return (
     <ul className="outcomes" aria-label="الإجابات">
-      {match.outcomes.map((outcome) => (
-        <li key={outcome.id} data-kind={outcome.kind}>{outcome.kind === "wrong" ? `${match.players[outcome.player].name} أجاب إجابة خاطئة` : `${match.players[outcome.player].name} يحصل على ${outcome.points} نقطة`}</li>
+      {groups.map(({ kind, label, players }) => players.length > 0 && (
+        <li key={kind} data-kind={kind}>
+          <strong>{label}</strong>{" "}
+          {players.map((id, index) => (
+            <Fragment key={id}>
+              {index > 0 && "، "}<bdi>{match.players[id].name}</bdi>
+            </Fragment>
+          ))}
+        </li>
       ))}
     </ul>
   );
@@ -102,8 +131,17 @@ export function QuizMatch({ match, send }: { match: Match; send: Send }) {
     return (
       <section className="match">
         <h2>انتهت المباراة</h2>
-        {player ? <PlayerAnswerFeedback match={match} /> : <p className="result">نتيجة السؤال الأخير: {lastQuestion(match)}</p>}
-        {player && <Scores score={player.score} />}
+        {player ? (
+          <>
+            <PlayerAnswerFeedback match={match} />
+            <Scores score={player.score} />
+          </>
+        ) : (
+          <>
+            <p className="eyebrow">نتيجة السؤال الأخير</p>
+            <Outcomes match={match} />
+          </>
+        )}
       </section>
     );
   }
@@ -121,7 +159,6 @@ export function QuizMatch({ match, send }: { match: Match; send: Send }) {
         <>
           <QuestionChoices choices={question.choices} />
           <Outcomes match={match} />
-          {match.phase === "closed" && !match.result.scorer && <p className="hint" role="status">لا نقاط هذه المرة</p>}
         </>
       )}
     </QuestionCard>

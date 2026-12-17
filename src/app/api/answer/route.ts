@@ -3,7 +3,7 @@ import { submitAnswer } from "@/lib/quiz";
 import { asDevice, refuse } from "@/lib/route";
 
 export async function POST(request: Request) {
-  // Read the clock first: this is the arrival time the answer is scored on.
+  // Read the clock first to enforce the deadline at arrival.
   const receivedAt = Date.now();
 
   return asDevice(request, async (device) => {
@@ -22,7 +22,9 @@ export async function POST(request: Request) {
       return refuse(result);
     }
 
-    await Promise.all([publishChanged(device.code), result.completed && publishLeaderboardChanged("quiz")]);
+    if (result.notifyStation !== false) {
+      await Promise.all([publishChanged(device.code), result.completed && publishLeaderboardChanged("quiz")]);
+    }
     return Response.json({}, { status: 201 });
   });
 }
