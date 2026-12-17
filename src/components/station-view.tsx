@@ -41,6 +41,18 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
   if (display && stopNotice) return <section className="match" role="status">{header}<h1>انتهت الجولة</h1>
     <p>{stopNotice.reason === "display" ? "أوقف المشرف الجولة." : "انقطع اتصال أحد اللاعبين."}</p></section>;
 
+  if (display && gameType === "million" && !running) return <>
+    {header}
+    <div className="idle million-idle">
+      <div className="million-idle-aside">
+        <Participants snapshot={snapshot} />
+        {millionRound && <MillionView round={millionRound} role={role} send={send} />}
+        <JoinPanel code={snapshot.code} />
+      </div>
+      <Leaderboard entries={leaderboard ?? []} gameType={gameType} />
+    </div>
+  </>;
+
   return <>
     {header}
     {display && <Participants snapshot={snapshot} />}

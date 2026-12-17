@@ -24,7 +24,8 @@ export async function eventLeaderboard(gameType: GameType) {
      )
      select id, name, score, rank
      from ranked where rank <= $1
-     order by rank, id`,
+     order by rank, id
+     ${gameType === "million" ? "limit $1" : ""}`,
     [size],
   );
   return rows;

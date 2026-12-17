@@ -137,3 +137,49 @@ button:disabled { opacity:.58; cursor:default; }
  .prize-grid { grid-template-columns:repeat(5,minmax(0,1fr)); gap:.25rem; }
  .prize-step { padding:.5rem .15rem; font-size:.72rem; }
 }
+
+main.wide:has(> .million-idle) {
+  gap:clamp(.4rem,1.2dvh,.9rem);
+  padding-block:clamp(.4rem,1.5dvh,1.25rem);
+}
+.idle.million-idle {
+  grid-template-columns:minmax(8rem,.64fr) minmax(0,1.36fr);
+  gap:clamp(.65rem,1.8dvh,1.25rem);
+}
+.million-idle-aside { display:flex; flex-direction:column; gap:.5rem; min-width:0; }
+.million-idle .join-panel,.million-idle .million-panel {
+  gap:.4rem;
+  padding:clamp(.45rem,1.4dvh,1rem);
+}
+.million-idle .qr { width:min(100%,clamp(5rem,27dvh,14rem)); padding:.35rem; }
+.million-idle .join-panel a { padding:.15rem; }
+.million-idle .code { padding:.3rem .55rem; font-size:clamp(1rem,3.5dvh,2rem); }
+.million-idle .code .eyebrow { font-size:.75rem; }
+.million-idle .participants li { padding:.2rem .65rem; font-size:clamp(.85rem,2dvh,1.15rem); }
+.million-idle .million-panel h2,.million-idle .million-panel .result,.million-idle .answer-feedback strong {
+  font-size:clamp(.95rem,2.3dvh,1.3rem);
+}
+.million-idle .answer-feedback { padding:.35rem .55rem; font-size:.875rem; }
+.million-idle > .leaderboard-empty { grid-row:auto; min-height:0; }
+.million-idle .leaderboard { gap:clamp(.2rem,.65dvh,.45rem); }
+.million-idle .leaderboard li {
+  grid-template-columns:1.4em minmax(0,1fr) auto;
+  gap:.5em;
+  padding:clamp(.18rem,.65dvh,.45rem) .6rem;
+  border-radius:.6rem;
+  font-size:clamp(.8rem,2dvh,1.05rem);
+  line-height:1.2;
+}
+.million-idle .leaderboard li bdi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.million-idle .leaderboard-rank svg { width:1.2em; }
+.million-idle .leaderboard-score { font-size:clamp(.9rem,2.3dvh,1.2rem); }
+
+@media (max-height:540px) and (orientation:landscape) {
+  .million-idle .leaderboard { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:700px) and (orientation:portrait) {
+  .idle.million-idle { grid-template-columns:minmax(0,1fr); }
+  .million-idle .join-panel { flex-direction:row; justify-content:center; }
+  .million-idle .qr { width:clamp(4rem,13dvh,6rem); }
+  .million-idle .code { font-size:1.15rem; }
+}

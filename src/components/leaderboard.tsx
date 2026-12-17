@@ -29,7 +29,7 @@ export function Leaderboard({ entries, gameType }: { entries: LeaderboardEntry[]
                   </svg>
                 ) : rank}
               </span>
-              <bdi>{name}</bdi>
+              <bdi title={gameType === "million" ? name : undefined}>{name}</bdi>
               <strong className="leaderboard-score numeric">{gameType === "million" ? formatPrize(score) : score}</strong>
             </li>
           ))}
