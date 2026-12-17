@@ -188,25 +188,18 @@ main.wide:has(> .idle) {
 .idle .leaderboard li bdi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .idle .leaderboard-rank svg { width:1.2em; }
 .idle .leaderboard-score { font-size:clamp(.9rem,2.3dvh,1.2rem); }
+.idle .leaderboard[data-game="quiz"] { gap:clamp(.15rem,.55dvh,.4rem); }
 .leaderboard[data-game="quiz"] li {
+  direction:ltr;
   grid-template-columns:1.4em minmax(0,1fr);
   gap:.4em;
-  border:0;
-  background:none;
-  font-size:1.125rem;
-}
-.leaderboard[data-game="quiz"] .leaderboard-rank svg { width:1em; }
-.leaderboard[data-game="quiz"] bdi { text-align:right; }
-
-.idle.quiz-standings { grid-template-columns:repeat(3,minmax(0,1fr)); }
-.quiz-standings > .game-artwork { max-width:100%; }
-.quiz-standings .leaderboard[data-game="quiz"] { display:flex; gap:clamp(.15rem,.55dvh,.4rem); }
-.quiz-standings .leaderboard[data-game="quiz"] li {
   padding-block:clamp(.1rem,.45dvh,.35rem);
+  background:none;
   font-size:clamp(.875rem,2.2dvh,1.125rem);
 }
-main.wide:has(> .quiz-standings) > .event-brand > img { width:min(36%,14rem); max-height:min(5.75rem,20dvh); }
-main.wide:has(> .quiz-standings) > .event-brand > img:last-child { width:min(30%,11rem); }
+.leaderboard[data-game="quiz"] .leaderboard-rank svg { width:1em; }
+.leaderboard[data-game="quiz"] bdi { text-align:left; }
+.leaderboard[data-game="million"] bdi { text-align:right; }
 
 @media (max-height:540px) and (orientation:landscape) {
   .idle .leaderboard { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -220,8 +213,4 @@ main.wide:has(> .quiz-standings) > .event-brand > img:last-child { width:min(30%
   .idle .join-panel { flex-direction:row; justify-content:center; }
   .idle .qr { width:clamp(4rem,13dvh,6rem); }
   .idle .code { font-size:1.15rem; }
-  .idle.quiz-standings { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .quiz-standings > .game-artwork { grid-column:2; grid-row:1; }
-  .quiz-standings > section { grid-column:1 / -1; }
-  .quiz-standings .join-panel { flex-direction:column; }
 }

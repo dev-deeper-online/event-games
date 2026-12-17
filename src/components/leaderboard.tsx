@@ -19,8 +19,8 @@ export function Leaderboard({ entries, gameType }: { entries: LeaderboardEntry[]
   return (
     <section aria-label="ترتيب المشاركين">
       <ol className="leaderboard" data-game={gameType} aria-label="ترتيب المشاركين">
-        {entries.slice(0, 10).map(({ id, name, rank, score }, index) => {
-          const displayRank = gameType === "quiz" ? index + 1 : rank;
+        {entries.slice(0, gameType === "million" ? 9 : 10).map(({ id, name, score }, index) => {
+          const displayRank = index + 1;
           return (
             <li key={id} data-rank={displayRank}>
               <span className="leaderboard-rank">
