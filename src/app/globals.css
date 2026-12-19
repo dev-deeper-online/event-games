@@ -25,6 +25,8 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: 
 main, form { display: flex; flex-direction: column; gap: 1.25rem; }
 main { width: min(100%, 37rem); margin-inline: auto; padding: clamp(1rem,4vw,2.25rem) 1rem; }
 main.wide { width: min(100%, 100rem); }
+/* Venue LED walls crop the picture's edges, so the desktop display keeps its content clear of them. */
+@media (min-width:1024px) { main.wide { width: min(90%, 100rem); } }
 h1 { font-size: clamp(1.75rem, 5vw, 3.25rem); line-height: 1.2; }
 h2 { font-size: clamp(1.3rem, 3vw, 2rem); line-height: 1.45; }
 a { color: #ff9ca5; align-self: center; padding: .5rem; }
