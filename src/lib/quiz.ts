@@ -56,7 +56,7 @@ export const matchRefreshInMs = () => Math.min(2000, Math.floor(content.disconne
 const connectedUntil = (now: number) => new Date(now + matchRefreshInMs() + content.disconnectGraceSeconds * 1000);
 const stopNoticeMs = 5000;
 const questionDurationMs = 30_000;
-const finalResultDurationMs = 30_000;
+const finalResultDurationMs = 5_000;
 
 const pointsAfter = (elapsedMs: number) => {
   const { start, lostPerSecond, floor } = content.scoring;
