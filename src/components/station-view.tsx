@@ -7,6 +7,7 @@ import { Leaderboard } from "@/components/leaderboard";
 import { MillionView } from "@/components/million-view";
 import { QuizMatch, StartMatch, StopMatch, useCommand } from "@/components/quiz-view";
 import { JoinPanel } from "@/components/qr-code";
+import { joiningOpen } from "@/lib/event";
 import { tokenKey, type StationRole } from "@/lib/protocol/device";
 import { isPlayer } from "@/lib/protocol/roles";
 import type { Snapshot } from "@/lib/protocol/snapshot";
@@ -37,10 +38,12 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
   const artwork = <GameArtwork gameType={gameType} display={display} inBrandHeader={display} />;
   const header = display ? <EventBrand>{artwork}</EventBrand> : <><EventBrand />{artwork}</>;
 
+  const join = joiningOpen ? <JoinPanel code={snapshot.code} /> : <ClosingThanks />;
+
   if (display && gameType === "million") return <>
     {header}
     <div className="idle">
-      <JoinPanel code={snapshot.code} />
+      {join}
       <Leaderboard entries={leaderboard ?? []} gameType={gameType} />
     </div>
   </>;
@@ -52,8 +55,8 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
     {header}
     <div className="idle">
       <div className="idle-aside">
-        <JoinPanel code={snapshot.code} />
-        <StartMatch readyCount={snapshot.seats.filter(({ role, ready }) => isPlayer(role) && ready).length} send={send} />
+        {join}
+        {joiningOpen && <StartMatch readyCount={snapshot.seats.filter(({ role, ready }) => isPlayer(role) && ready).length} send={send} />}
       </div>
       <Leaderboard entries={leaderboard ?? []} gameType={gameType} />
     </div>
@@ -63,7 +66,7 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
     {header}
     <div className="idle">
       <div className="idle-aside">
-        <JoinPanel code={snapshot.code} />
+        {join}
         {match.phase !== "complete" && <StopMatch key={match.id} matchId={match.id} send={send} />}
       </div>
       <div className="quiz-live">
@@ -80,6 +83,14 @@ function Session({ snapshot, send }: { snapshot: Snapshot; send: Send }) {
     {waiting && <Lobby snapshot={snapshot} send={send} />}
     {!millionRound && replay}
   </>;
+}
+
+/** Shown in place of the join QR code once the event is over and prizes are handed out. */
+function ClosingThanks() {
+  return <section className="join-panel thank-you" aria-label="شكراً">
+    <p>شكراً لمشاركتكم!</p>
+    <p>انتهت المسابقة وتم توزيع الجوائز على الفائزين.</p>
+  </section>;
 }
 
 function Participants({ match }: { match: NonNullable<Snapshot["match"]> }) {

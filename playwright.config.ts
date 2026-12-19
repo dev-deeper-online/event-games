@@ -22,6 +22,8 @@ export default defineConfig({
   webServer: {
     command: `npm run db:migrate && npm run build && npm run start -- --port ${port}`,
     url: `http://localhost:${port}`,
+    // The tests drive the join QR code and Start button, which the production default hides.
+    env: { NEXT_PUBLIC_JOINING_OPEN: "1" },
     reuseExistingServer: false,
     timeout: 180_000,
   },
